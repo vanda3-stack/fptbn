@@ -1844,6 +1844,7 @@ tbody tr:hover {
             </div>
 
 
+            <div class="menu-item" data-page="growth"><span>◎</span><span class="menu-label">Student Growth</span></div>
             <div class="menu-item" data-page="analytics" role="button" tabindex="0"><span>▥</span><span class="menu-label">Thống kê & báo cáo</span></div>
             <div class="menu-title">CẤU HÌNH HỆ THỐNG</div>
             <div class="menu-item" data-page="portal" role="button" tabindex="0"><span>☷</span><span class="menu-label">Trang mặc định & quyền HS</span></div>
@@ -2185,6 +2186,7 @@ tbody tr:hover {
             </section>
 
 
+<section id="page-growth" class="page"><div class="page-header"><div><div class="admin-kicker">STUDENT GROWTH</div><h2>Phân quyền theo dõi học sinh</h2><p>Giáo viên đăng nhập bằng email FE và mật khẩu tài khoản Monitor hiện có.</p></div><a class="btn btn-primary" href="/student-growth">Mở Student Growth</a></div><div class="card growthaccess"><div class="toolbar"><button id="growthAccessReload" type="button" class="btn btn-light">Làm mới phân quyền</button></div><p id="growthAccessMessage" role="status">Chọn mục này để tải phân quyền.</p><form id="growthAccessForm"><label>Giáo viên<input type="text" class="growthhint" value="Chọn tài khoản @fe.edu.vn đang hoạt động" disabled><select id="growthTeacher" required><option value="">Chọn giáo viên FE…</option></select></label><p id="growthSelected"></p><div class="growthaccessgrid"><fieldset><legend>GVCN · Quản lý hồ sơ</legend><p>Thêm, sửa và theo dõi học sinh trong những lớp chủ nhiệm được chọn.</p><div id="growthHomeroom" class="growthchecks"></div></fieldset><fieldset><legend>GVBM · Đánh giá qua FSP</legend><p>Extension hiển thị học sinh cần chú ý thuộc những lớp giảng dạy được chọn.</p><div id="growthSubject" class="growthchecks"></div></fieldset><fieldset><legend>Khối trưởng · Xem tổng hợp</legend><p>Chỉ xem báo cáo và minh chứng trong các khối được chọn. Có thể cấp toàn bộ THCS & THPT.</p><button type="button" id="growthAllSecondary" class="btn btn-light">Chọn toàn bộ khối 6–12</button><div id="growthLead" class="growthchecks"></div></fieldset></div><p>Một giáo viên có thể đồng thời có nhiều quyền. Bỏ chọn toàn bộ để thu hồi quyền Student Growth.</p><button id="growthAccessSave" type="submit" class="btn btn-primary" disabled>Lưu phân quyền</button></form></div></section>
             <!-- ==========================================
                  TEACHERS
             =========================================== -->
@@ -3623,6 +3625,7 @@ const pageTitles = {
 
     years:
         "Năm học",
+    growth: "Student Growth",
     portal: "Trang mặc định & quyền HS",
     analytics: "Thống kê & báo cáo",
     settings: "Cài đặt truy cập"
@@ -8597,6 +8600,7 @@ async function importSchoolExcel() {
 <script src="/js/classroom-access-admin.js?v=20261125-post"></script>
 <script src="/admin/portal-settings.js?v=20261124"></script>
 <script src="/admin/analytics.js?v=20261124"></script>
+<script src="/admin/student-growth-access.js?v=20261130"></script>
 <script src="/admin/admin-shell.js?v=20261125-dark"></script>
 
 </body>

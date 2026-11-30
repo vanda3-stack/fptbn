@@ -9,7 +9,7 @@ document.getElementById('connectForm').onsubmit=async event=>{
   try{
     const address=SGServerAddress.normalize(document.getElementById('origin').value.trim());
     const granted=await chrome.permissions.request({origins:[`${address.origin}/*`]});if(!granted)throw new Error('Chưa cấp quyền kết nối máy chủ này.');
-    button.disabled=true;const result=await send({type:'SG_CONFIGURE',origin:address.baseUrl,token:document.getElementById('token').value.trim()});document.getElementById('token').value='';await connectionStatus();connection.textContent=`Đã kết nối cho ${result.email}. Lớp được phép: ${result.classes.join(', ')}. Tải lại trang FSP để dùng.`;
+    button.disabled=true;const result=await send({type:'SG_FE_LOGIN',origin:address.baseUrl,email:document.getElementById('email').value.trim(),password:document.getElementById('password').value});document.getElementById('password').value='';await connectionStatus();connection.textContent=`Đã kết nối cho ${result.email}. Lớp được phép: ${result.classes.join(', ')}. Tải lại trang FSP để dùng.`;
   }catch(e){connection.textContent=e.message;}finally{button.disabled=false;}
 };
 document.getElementById('disconnect').onclick=async()=>{try{await send({type:'SG_DISCONNECT'});await connectionStatus();}catch(e){connection.textContent=e.message;}};

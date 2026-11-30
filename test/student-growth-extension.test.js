@@ -10,3 +10,12 @@ test('worker uses subpath API, requests only host permission, and refuses conten
   r=await send({type:'SG_CONFIGURE',origin:'https://fptbnmonitor.online',token:'a'.repeat(64)},{id:chrome.runtime.id,tab:{},url:'https://fsp.fpt.edu.vn/'});assert.equal(r.ok,false);assert.equal(calls.length,1);
   r=await send({type:'SG_STUDENTS'},{id:'other',url:popup.url});assert.equal(r.ok,false);assert.equal(calls.length,1);
 });
+test('FE login only submits to Monitor from popup and never persists the password',async()=>{
+ let listener,stored,calls=[];const chrome={runtime:{id:'extension-test',getURL:p=>'chrome-extension://extension-test/'+p,onMessage:{addListener:fn=>listener=fn}},storage:{local:{get:async()=>({sgServerConfig:stored}),set:async data=>stored=data.sgServerConfig}},permissions:{contains:async()=>true}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../tools/student-growth-extension/background.js'),'utf8'),{chrome,URL,AbortSignal,importScripts:()=>{},SGServerAddress:{normalize},fetch:async(url,options)=>{calls.push({url,options});return Response.json({token:'f'.repeat(64),email:'teacher@fe.edu.vn',classes:['7A1']});}});
+ const send=(message,sender)=>new Promise(resolve=>listener(message,sender,resolve)),popup={id:chrome.runtime.id,url:chrome.runtime.getURL('popup.html')};
+ const login={type:'SG_FE_LOGIN',origin:'https://fptbnmonitor.online/student-growth',email:'teacher@fe.edu.vn',password:'fixture-secret'};
+ assert.equal((await send({...login,origin:'https://another.example.test'},popup)).ok,false);assert.equal(calls.length,0);
+ assert.equal((await send(login,{id:chrome.runtime.id,url:'https://fsp.fpt.edu.vn/',tab:{}})).ok,false);assert.equal(calls.length,0);
+ assert.equal((await send(login,popup)).ok,true);assert.equal(calls[0].url,'https://fptbnmonitor.online/student-growth/api/auth/login');assert.equal(calls[0].options.headers.Authorization,undefined);assert.equal(stored.token,'f'.repeat(64));assert.equal(JSON.stringify(stored).includes('fixture-secret'),false);assert.equal(stored.password,undefined);
+});

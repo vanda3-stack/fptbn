@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {MySqlStore,DDL,initializeSchema} from '../lib/student-growth/database.mjs';
 test('migration is additive and runtime rejects writes outside a transaction',async()=>{
  const sql=[];const db={query:async text=>{sql.push(text);return [[]];}};await initializeSchema(db);
- assert.equal(DDL.length,7);assert.ok(sql.every(s=>/^CREATE TABLE IF NOT EXISTS sg_|^INSERT IGNORE INTO sg_/.test(s)));assert.ok(DDL.every(s=>s.includes('InnoDB')));
+ assert.equal(DDL.length,10);assert.ok(sql.every(s=>/^CREATE TABLE IF NOT EXISTS sg_|^INSERT IGNORE INTO sg_/.test(s)));assert.ok(DDL.every(s=>s.includes('InnoDB')));
  await assert.rejects(new MySqlStore(db).append('HocSinh',[]),/TRANSACTION_REQUIRED/);assert.equal(await new MySqlStore().ready(),false);
 });
 test('transaction locks a shared database row, rolls back on failure and releases its connection',async()=>{
