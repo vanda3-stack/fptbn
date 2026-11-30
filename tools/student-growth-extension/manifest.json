@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FSP Student Growth",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Đọc thời khóa biểu FSP và kết nối danh sách học sinh cần quan tâm từ trang quản trị.",
   "permissions": [
     "storage"

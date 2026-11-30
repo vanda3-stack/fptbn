@@ -25,9 +25,9 @@
           const rating=element('select');rating.setAttribute('aria-label',`Đánh giá ${pupil.ho_ten}`);
           for(const [value,text]of [['9','Chưa quan sát'],['2','Tiến bộ rõ'],['1','Tiến bộ nhẹ'],['0','Chưa thay đổi'],['-1','Cần hỗ trợ thêm']]){const option=element('option',text);option.value=value;rating.append(option);}
           const note=element('textarea');note.placeholder='Nhận xét trong tiết học';note.maxLength=1000;note.rows=2;note.setAttribute('aria-label',`Nhận xét ${pupil.ho_ten}`);
-          const save=element('button','Lưu ghi nhận vào Google Sheets'),result=element('p');save.type='button';
+          const save=element('button','Lưu ghi nhận vào database VPS'),result=element('p');save.type='button';
           let requestId=crypto.randomUUID(),signature;
-          save.onclick=async event=>{event.preventDefault();event.stopPropagation();const next=JSON.stringify([rating.value,note.value]);if(signature!==next){signature=next;requestId=crypto.randomUUID();}save.disabled=true;result.textContent='Đang lưu…';try{await this.observe(slot,pupil.id,rating.value,note.value,requestId);result.textContent='Đã lưu trên máy chủ và Google Sheets.';requestId=crypto.randomUUID();}catch(e){result.textContent=`${e.message} Chưa xác nhận lưu thành công.`;}finally{save.disabled=false;}};
+          save.onclick=async event=>{event.preventDefault();event.stopPropagation();const next=JSON.stringify([rating.value,note.value]);if(signature!==next){signature=next;requestId=crypto.randomUUID();}save.disabled=true;result.textContent='Đang lưu…';try{await this.observe(slot,pupil.id,rating.value,note.value,requestId);result.textContent='Đã lưu trên máy chủ trong database VPS.';requestId=crypto.randomUUID();}catch(e){result.textContent=`${e.message} Chưa xác nhận lưu thành công.`;}finally{save.disabled=false;}};
           item.append(rating,note,save,result);section.append(item);
         }
       }catch(e){section.replaceChildren(element('p',e.message));}

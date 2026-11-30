@@ -1,0 +1,35 @@
+name: Student Growth MySQL checks (no deployment)
+on:
+  push:
+    branches: [feature/outline-essay-grading]
+    paths: ['lib/student-growth*', 'lib/student-growth/**', 'public/student-growth/**', 'test/student-growth-*', 'scripts/student-growth-*', '.github/workflows/student-growth-mysql.yml', 'package*.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test-only-growth
+          MYSQL_DATABASE: fptbn_growth_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptest-only-growth"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: npm ci
+      - name: Verify real MySQL persistence, roster and concurrent writes
+        env:
+          SG_TEST_DB_HOST: 127.0.0.1
+          SG_TEST_DB_PORT: '3306'
+          SG_TEST_DB_USER: root
+          SG_TEST_DB_PASSWORD: test-only-growth
+          SG_TEST_DB_NAME: fptbn_growth_test
+        run: node --test test/student-growth-mysql.test.mjs

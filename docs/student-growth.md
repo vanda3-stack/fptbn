@@ -1,76 +1,79 @@
-# Student Growth — học sinh cần chú ý
+# Student Growth — database VPS và danh sách học sinh Monitor
 
-Trang `/student-growth` chạy chung Express với FPTBN Monitor. API riêng tại `/student-growth/api/*`; không đổi API, database và đăng nhập hiện tại của lớp học. Bản đầu dùng nguồn Google Sheets và định dạng ghi nhận của extension FSP từ dự án `vanda3-stack/FPTBN-Student-Growth`. Mã nguồn extension tương thích nằm trong `tools/student-growth-extension/`; thư mục extension gốc trên máy được giữ nguyên.
+Trang `/student-growth` chạy trong ứng dụng Express hiện tại, dùng **cùng pool MySQL** `config/database.js` và các biến `DB_*` đang có trên VPS. API giữ đường dẫn `/student-growth/api/*`. Không còn dùng Google Sheets hoặc service account. Thông tin học sinh được liên kết bằng ID với bảng `students`, lớp và năm học hiện có; phần ghi nhận/mục tiêu được lưu trong nhóm bảng riêng `sg_*`.
 
-## Chức năng
+## Chọn học sinh có sẵn
 
-- Tổng quan: học sinh trong bộ lọc, có tiến bộ, cần hỗ trợ thêm, chưa đủ dữ liệu; phân bố xu hướng và mức đánh giá.
-- Hồ sơ: mã HS, tên, lớp, nội dung cần chú ý, mục tiêu, ưu tiên, trạng thái, email người phụ trách, ngày xem lại. Không tự chuyển sang “Đã ổn định”.
-- Chi tiết: điểm trung bình hai kỳ, tỷ lệ ghi nhận tiến bộ, bao phủ tiết đã đồng bộ, diễn biến từng ngày, môn, giáo viên, nhận xét và thời điểm cập nhật.
-- Báo cáo lớp; mở danh sách của lớp; lọc tên/mã/lớp/trạng thái, xu hướng, quá ngày xem lại, 7/14/30 ngày hoặc khoảng tùy chọn tối đa 366 ngày.
-- Lịch sử ghi nhận và tiết học từ FSP. Xuất CSV có BOM cho tiếng Việt, chỉ xuất học sinh trong bộ lọc hiện tại; vô hiệu hóa công thức trong nội dung ô.
-- Quản trị tạo/thu hồi mã giáo viên, giới hạn danh sách lớp. Giáo viên chỉ đọc HS đang theo dõi và gửi lịch/đánh giá trong các lớp được cấp; không được đọc báo cáo toàn trường.
-- Minh họa dùng dữ liệu giả lập trong bộ nhớ, không ghi Google Sheets. Bản xuất minh họa có `MINH-HOA` trong tên tệp.
+1. Đăng nhập Student Growth bằng `SG_ADMIN_TOKEN` của người phụ trách.
+2. Chọn **Thêm hồ sơ theo dõi**, tìm ít nhất 2 ký tự tên, mã học sinh hoặc lớp.
+3. Chọn học sinh trong kết quả. Tìm kiếm chỉ lấy HS/lớp đang hoạt động của năm học hiện tại, phân trang 30 kết quả. Không trả mật khẩu hay dữ liệu đăng nhập của HS.
+4. Mã HS, họ tên và lớp được điền từ Monitor; bổ sung nội dung cần chú ý, mục tiêu hỗ trợ, ưu tiên, người phụ trách và ngày xem lại rồi lưu.
 
-## Quy tắc tính
+Máy chủ tra lại ID học sinh/lớp lúc lưu; không tin tên/lớp gửi từ trình duyệt. Một học sinh chỉ có một hồ sơ Student Growth. Nếu đã theo dõi, chọn kết quả để mở hồ sơ hiện có. Không tạo thêm tài khoản HS, không đổi mật khẩu, lớp hoặc điểm danh trong hệ thống gốc.
 
-Ngày báo cáo là **ngày tiết học**, không phải ngày chỉnh sửa nhận xét. Mỗi cặp giáo viên–học sinh–tiết học có một điểm hiện hành; các lần sửa vẫn lưu nối tiếp trong nguồn, khi tính lấy bản cuối cùng. Các ghi nhận thiếu tiết, sai giáo viên hoặc mức đánh giá không hợp lệ không được tính và trang có thông báo chất lượng dữ liệu.
+Khi tên/mã HS hoặc tên lớp đổi trong Monitor, danh sách theo dõi đọc tên hiện hành từ nguồn. Nếu HS bị khóa hoặc chuyển lớp/năm học, hồ sơ cũ vẫn giữ lịch sử nhưng được đánh dấu cần kiểm tra, không xuất hiện trong extension cho giáo viên cũ và không được ghi nhận mới. Tìm lại chính mã HS để chọn lớp hiện tại, hoặc đổi hồ sơ sang Tạm dừng/Đã ổn định. Không được gắn hồ sơ đang có sang một HS khác.
 
-| Giá trị | Diễn giải |
+## Dữ liệu và transaction
+
+Lệnh khởi tạo chỉ tạo thêm các bảng dưới đây bằng `CREATE TABLE IF NOT EXISTS`, không xóa hoặc sửa cấu trúc bảng gốc:
+
+| Bảng | Nội dung |
 | --- | --- |
-| -1 | Cần hỗ trợ thêm |
-| 0 | Chưa thay đổi |
-| 1 | Tiến bộ nhẹ |
-| 2 | Tiến bộ rõ |
-| 9 | Chưa quan sát; thống kê riêng, loại khỏi điểm TB và tỷ lệ tích cực |
+| `sg_students` | Hồ sơ hỗ trợ; `monitor_student_id`, `monitor_class_id` liên kết nguồn, cùng bản ghi tên/lớp tại lần lưu để đối chiếu lịch sử |
+| `sg_teachers` | Phân quyền lớp và hash mã giáo viên |
+| `sg_schedules` | Tiết học từ extension FSP |
+| `sg_observations` | Điểm/nhận xét hiện hành theo học sinh, giáo viên, tiết |
+| `sg_revisions` | Các phiên bản đã lưu và mã yêu cầu để chống ghi trùng khi gửi lại |
+| `sg_write_lock` | Hàng khóa chung giữa các tiến trình ghi |
+| `sg_schema_versions` | Đánh dấu khởi tạo thành công |
 
-Kỳ so sánh liền trước có cùng số ngày, tính cả hai ngày đầu/cuối. Ví dụ 17–30/11 so với 03–16/11. Mỗi kỳ phải có ít nhất 2 ghi nhận hợp lệ trên ít nhất 2 ngày riêng biệt:
+Mỗi lần ghi sử dụng một transaction InnoDB: lấy khóa hàng chung, kiểm tra lại quyền và phiên bản, lưu hồ sơ/ghi nhận cùng lịch sử, rồi commit. Lỗi giữa chừng rollback cả phần hiện hành và lịch sử. Khóa thuộc database nên dùng được giữa nhiều tiến trình Node. Mã học sinh nguồn có ràng buộc duy nhất trong nhóm hồ sơ, và mã giáo viên lưu SHA-256. Không tự tạo schema trong request; API báo chưa sẵn sàng trước khi chạy khởi tạo.
 
-- Điểm TB tăng từ 0,5: Có tiến bộ.
-- Điểm TB giảm từ 0,5: Cần hỗ trợ thêm.
-- Chênh lệch còn lại: Chưa thay đổi rõ.
-- Không đủ ghi nhận/ngày: Chưa đủ dữ liệu; không tự kết luận học sinh không tiến bộ.
+Tìm kiếm và ghi dùng tham số SQL. Nhận xét bắt đầu bằng dấu `=` vẫn là văn bản. Trang có CSP/no-store; API yêu cầu bearer và kiểm tra origin. Nhóm API mới đi qua bộ giới hạn lưu lượng của Monitor. Trang giáo viên/HS cũ tiếp tục dùng luồng đăng nhập hiện tại. Quyền Student Growth vẫn được cấp riêng theo lớp; chưa tự suy ra từ GVCN/FSP.
 
-Tỷ lệ ghi nhận tiến bộ là số ghi nhận mức 1/2 trên tổng mức -1/0/1/2, khác với tỷ lệ học sinh có xu hướng tiến bộ. Bao phủ = số tiết có ghi nhận của học sinh / số tiết của lớp hiện tại đã đồng bộ trong kỳ, bao gồm mức 9. Chỉ phản ánh lịch đã gửi, không suy ra vắng học hay toàn bộ lịch nhà trường. Thời gian hiển thị theo Việt Nam. Ngày xem lại quá hạn tính đến hôm nay, dù đang xem báo cáo một kỳ quá khứ.
+## Khởi tạo trên VPS
 
-Đây là tín hiệu từ quan sát của giáo viên. Người phụ trách cần xem mục tiêu và minh chứng, đặc biệt khi hai kỳ có giáo viên hoặc môn học khác nhau. Ngưỡng ±0,5 là quy tắc của phiên bản này, chưa có màn hình cấu hình riêng.
+Thực hiện bằng hosting owner, trong thư mục ứng dụng đã cập nhật mã nguồn. Cấu hình `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` được tái sử dụng từ `.env` hiện tại; không chép mật khẩu vào lệnh hoặc GitHub.
 
-## Kết nối dữ liệu thật
-
-1. Dùng Google Sheets đã chuẩn bị cho Student Growth hoặc một bảng riêng; bật Google Sheets API trong Google Cloud của đơn vị và cấp quyền chỉnh sửa **đúng bảng này** cho email service account. Không bật chia sẻ công khai.
-2. Tạo 4 tab với hàng 1 đúng tên cột, đúng thứ tự bên dưới. Nếu bảng đã có dữ liệu, đối chiếu schema; không xóa/ghi đè để khởi tạo lại.
-3. Bổ sung các biến trong `.env.student-growth.example` vào môi trường Node hiện tại. `SG_ADMIN_TOKEN` là mã riêng cho chức năng này, không phải mật khẩu Monitor. Dùng mã ngẫu nhiên ít nhất 32 ký tự; JSON service account lưu trong môi trường máy chủ, không nhập trên trang và không commit. `SG_PUBLIC_ORIGIN` phải là origin HTTPS công khai (không kèm đường dẫn).
-4. `SG_EXTENSION_ORIGINS` chứa các origin `chrome-extension://<id>` thực tế, ngăn cách bằng dấu phẩy. ID có trong popup/`chrome://extensions`. Phải cấu hình đúng ID từng gói được trường dùng; không dùng ký tự đại diện.
-5. Sau khi triển khai đã được phê duyệt, truy cập `/student-growth`, đăng nhập bằng mã quản trị; tạo HS, mục tiêu và kết nối từng giáo viên. Mã giáo viên chỉ hiện một lần, lưu hash SHA-256 ở Sheets. Gửi riêng cho đúng giáo viên theo quy trình của trường.
-6. Nạp/cập nhật thư mục `tools/student-growth-extension` trong Chrome, tải lại tiện ích rồi tải lại trang FSP. Trong popup nhập `https://fptbnmonitor.online/student-growth` cùng mã giáo viên và cấp quyền truy cập tên miền này. Nhập riêng tên miền Monitor cũng tự nhận đường dẫn mới. Đây là bản cập nhật mã extension, không tự tải từ GitHub vào Chrome.
-7. Mở tuần cần theo dõi trên FSP, bấm gửi lịch. Mở chi tiết tiết học, chọn đánh giá và lưu. Trở lại website bấm Làm mới, kiểm tra đúng học sinh, lớp, tiết, ngày và giáo viên. Phiếu demo cũ lưu trong Chrome không được tự nhập vào dữ liệu thật.
-
-Schema (mỗi dòng dưới là hàng 1 của một tab; có thể dán phân cách bằng tab):
-
-```text
-HocSinh:
-id	ma_hs	ho_ten	lop	noi_dung	muc_tieu	uu_tien	trang_thai	gv_phu_trach	ngay_xem_lai	cap_nhat_luc	phien_ban	yeu_cau_id
-GiaoVien:
-id	email	ho_ten	lop_duoc_phep	token_sha256	trang_thai	cap_nhat_luc	phien_ban	yeu_cau_id
-TietHoc:
-id	giao_vien	lop	mon	ngay	tiet	bat_dau	ket_thuc	phong	si_so	co_so	cap_nhat_luc	yeu_cau_id
-DanhGia:
-id	hoc_sinh_id	giao_vien	tiet_id	muc_do	nhan_xet	cap_nhat_luc	yeu_cau_id
+```sh
+node scripts/student-growth-db.mjs --init --configure
 ```
 
-`HocSinh.trang_thai`: Đang theo dõi / Đã ổn định / Tạm dừng. `HocSinh.uu_tien`: Thông thường / Cần hỗ trợ sớm. `GiaoVien.trang_thai`: Hoạt động / Đã thu hồi. Ngày tiết và ngày xem lại ở định dạng YYYY-MM-DD. Không đổi mã ID để sửa hồ sơ; dùng giao diện để giữ phiên bản và kiểm tra sửa đồng thời.
+Lệnh kiểm tra cấu trúc danh sách HS hiện tại bằng truy vấn không lấy bản ghi, tạo các bảng `sg_*`, và tạo `SG_ADMIN_TOKEN` ngẫu nhiên nếu chưa có. Mã được ghi vào `.env`, không in ra console. File `.env` được đặt quyền 600 khi tạo mã. Nếu mã đã có thì giữ nguyên; mã rỗng hoặc dưới 32 ký tự yêu cầu quản trị sửa lại. Có thể chạy khởi tạo lại khi cần; không xóa dữ liệu đã có.
 
-## Vận hành và giới hạn
+Mở `.env` bằng trình soạn thảo trên VPS/vPanel để lấy `SG_ADMIN_TOKEN` dùng đăng nhập. Không gửi file hoặc mã này vào chat. Nếu SG_ADMIN_TOKEN được cấp qua môi trường của vPanel, dùng giá trị ở đó.
 
-- Dùng **một tiến trình ghi** cho Student Growth. Google Sheets không có transaction/CAS giữa nhiều máy hoặc worker; hàng đợi chỉ tuần tự hóa trong một tiến trình Node. Nếu vận hành nhiều replica, cần chuyển kho dữ liệu/khóa phân tán trước khi bật ghi đồng thời.
-- Reads lấy toàn bộ vùng cột đã dùng để không cắt lịch sử sau 10.000 dòng. Dữ liệu lớn vẫn bị giới hạn bởi thời gian đáp ứng, bộ nhớ và quota Google Sheets. Không có polling tự động; bấm Làm mới khi cần. Chưa kiểm thử tải với toàn trường.
-- Tên lớp đối chiếu chính xác. Chỉ gửi những lớp đã được cấp quyền; một gói lịch chứa lớp chưa cấp sẽ bị từ chối toàn bộ. Chưa suy ra quyền từ tài khoản FSP, GVCN hoặc tài khoản Monitor; quản trị cấp riêng.
-- Mã quản trị lưu trong sessionStorage của tab; mã giáo viên lưu chrome.storage.local để dùng lại. Không để mã trên máy dùng chung. Khi đổi/thu hồi mã giáo viên, mã cũ không đăng nhập được. Không trả hash token trong danh sách giáo viên/báo cáo.
-- Sheets ghi bằng RAW để nhận xét không trở thành công thức; không chỉnh sửa điểm danh hoặc ghi dữ liệu vào FSP.
-- Không có đồng bộ nền khi FSP đóng, tự thu thập cả học kỳ, thông báo phụ huynh, nhắc việc qua email, hoặc tự cập nhật extension giữa các máy. Không gửi bất kỳ thông báo bên ngoài nào.
-- Trang có CSP và no-store; API yêu cầu bearer và kiểm tra origin. API mới đi qua bộ giới hạn lưu lượng của Monitor. Đây là phân hệ xác thực riêng; trang giáo viên của Monitor vẫn dùng luồng đăng nhập cũ.
+Cấu hình thêm khi kết nối extension:
 
-## Kiểm tra và triển khai
+- `SG_PUBLIC_ORIGIN`: mặc định `https://fptbnmonitor.online`, không gồm `/student-growth`.
+- `SG_EXTENSION_ORIGINS`: các origin `chrome-extension://<id>` thực tế, ngăn cách bằng dấu phẩy; không dùng ký tự đại diện. ID có ở cuối popup hoặc `chrome://extensions`.
+
+Khởi động lại service theo quy trình vPanel sau khi đổi môi trường. Kiểm tra:
+
+```sh
+node scripts/student-growth-db.mjs --check
+curl -fsS https://fptbnmonitor.online/student-growth/api/health
+```
+
+Kết quả mong đợi: `storage: MySQL`, `databaseReady: true`, `configured: true`. Health không thay thế kiểm tra đăng nhập, tìm học sinh, tạo hồ sơ và ghi nhận thử bằng tài khoản được cấp phép.
+
+## Extension
+
+Bản 2.2 tại `tools/student-growth-extension/` giữ định dạng API/điểm của bản trước, cập nhật thông báo lưu vào database VPS. Cập nhật thư mục đã nạp trong Chrome, Reload extension rồi tải lại FSP. Trong popup nhập `https://fptbnmonitor.online/student-growth` và mã giáo viên do quản trị cấp. Quản trị tạo/chỉnh quyền tại tab Giáo viên & phân quyền; mã chỉ hiện một lần.
+
+Giáo viên mở tuần FSP, gửi lịch, mở chi tiết tiết học và lưu ghi nhận. Dữ liệu được ghi vào database VPS. Chỉ gửi lịch những lớp được cấp quyền; một gói có lớp ngoài quyền bị từ chối toàn bộ. Website bấm Làm mới để xem. Phiếu demo cũ vẫn lưu riêng trong Chrome, không tự nhập vào dữ liệu thật. Không có cập nhật Chrome tự động qua GitHub, không tự tải cả học kỳ hoặc sửa điểm danh FSP.
+
+## Báo cáo tiến bộ
+
+Giữ đầy đủ tổng quan, hồ sơ chi tiết, lịch sử theo ngày/tiết/môn/GV, báo cáo lớp, bộ lọc 7/14/30 ngày hoặc tùy chọn tối đa 366 ngày và xuất CSV. Minh họa dùng dữ liệu giả lập trong bộ nhớ; không đọc hoặc ghi HS thật. CSV theo bộ lọc, có BOM tiếng Việt và vô hiệu hóa nội dung có thể trở thành công thức.
+
+Ngày báo cáo lấy từ ngày tiết học, không lấy ngày sửa nhận xét. Mỗi cặp HS–GV–tiết có một điểm hiện hành; sửa vẫn giữ lịch sử trong `sg_revisions`. Thang điểm: -1 Cần hỗ trợ thêm; 0 Chưa thay đổi; 1 Tiến bộ nhẹ; 2 Tiến bộ rõ; 9 Chưa quan sát. Mức 9 được thống kê riêng, không tính vào điểm TB/tỷ lệ tích cực.
+
+So với kỳ liền trước có cùng số ngày, mỗi kỳ cần ít nhất 2 ghi nhận hợp lệ trên 2 ngày khác nhau. Điểm TB tăng từ 0,5: Có tiến bộ; giảm từ 0,5: Cần hỗ trợ thêm; còn lại: Chưa thay đổi rõ. Thiếu minh chứng: Chưa đủ dữ liệu. “Đã ổn định” do người phụ trách chọn, không tự gán bằng điểm số.
+
+Tỷ lệ ghi nhận tiến bộ là số mức 1/2 trên số mức -1/0/1/2, khác tỷ lệ HS có xu hướng tiến bộ. Bao phủ tính trên các tiết đã đồng bộ của lớp hiện tại, bao gồm mức 9; không suy ra vắng học hoặc toàn bộ thời khóa biểu. Hiển thị giờ Việt Nam. Khi so sánh khác môn/giáo viên, người phụ trách cần xem cùng mục tiêu và minh chứng.
+
+## Kiểm thử và giới hạn
 
 ```sh
 node --check server.js
@@ -78,8 +81,12 @@ npm test
 node scripts/student-growth-preview.cjs
 ```
 
-Bản xem trước ở `http://127.0.0.1:8791/student-growth`; không nạp `.env`, không dùng dữ liệu thật. Bấm **Xem minh họa**. Dừng máy chủ xem trước khi xong.
+Preview localhost: `http://127.0.0.1:8791/student-growth`; dùng **Xem minh họa**, không nạp `.env` hoặc kết nối database thật. Bộ test cục bộ dùng fixture/DOM/HTTP; test MySQL thật chạy trong workflow `Student Growth MySQL checks (no deployment)` với database thử nghiệm riêng. Test thật xác minh liên kết danh sách sẵn có, phân trang, không lộ mật khẩu, lưu qua lần tạo API mới, transaction rollback, phiên bản, gửi lại và ghi đồng thời giữa hai API.
 
-Kiểm thử gồm quy tắc so sánh, ngày/thiếu quan sát, sửa điểm không đếm trùng, phân quyền, token thu hồi, chống sửa hồ sơ cũ, ghi RAW, CSV an toàn, lọc/chi tiết trên DOM, đăng xuất khi còn yêu cầu đang chạy, địa chỉ extension, route HTTP và CORS. Kiểm tra trực tiếp trong Chrome cho giao diện desktop minh họa. Chưa xác minh luồng ghi/đọc Google Sheets thật, tải toàn trường hoặc giao diện trên thiết bị di động thật.
+Chưa kiểm thử tải toàn trường, database production, thiết bị di động thật hoặc luồng FSP ghi vào VPS thật. Báo cáo đang đọc toàn bộ bản ghi hiện hành; lịch sử phiên bản tách riêng nên không làm tăng số dòng cần đọc cho mỗi lần làm mới. Cần đánh giá phân trang/cache nếu quy mô lớn. Không tự di chuyển dữ liệu từ Google Sheets từng được cấu hình trước đó; nếu có dữ liệu cũ cần kế hoạch chuyển riêng. Dữ liệu demo không được di chuyển.
 
-Workflow `Deploy FPTBN Monitor to VPS` vẫn chỉ chạy thủ công trên nhánh `feature/outline-essay-grading`; workflow kiểm thử tự động không có quyền VPS. Cần duyệt commit cụ thể trước khi triển khai/restart. Sau triển khai, xác minh health/configuration, đăng nhập, dữ liệu và luồng FSP bằng tài khoản thử nghiệm được cấp phép trước khi sử dụng ở lớp.
+## Cập nhật VPS do người quản trị thực hiện
+
+Sau khi kiểm tra commit đã bàn giao, cập nhật nhánh `feature/outline-essay-grading` bằng fast-forward dưới hosting owner, chạy `npm ci`, syntax/tests, khởi tạo `--init --configure`, rồi restart service `vpanel-node@1-2.service`. Sao lưu database theo quy trình VPS trước khi thay đổi. Không chạy Git bằng root trong cây mã của owner, không reset-hard, không xóa bảng hoặc thay thế `.env`.
+
+Workflow `Deploy FPTBN Monitor to VPS` vẫn chỉ kích hoạt thủ công. Nếu dùng workflow để lấy code, vẫn cần chạy bước khởi tạo database và nạp cấu hình lần đầu trên VPS, sau đó restart service. Push GitHub chỉ chạy kiểm thử, không tự triển khai. Lệnh khởi tạo/triển khai trong tài liệu chỉ dành cho người quản trị tự chạy; tác vụ này không thực thi trên VPS.

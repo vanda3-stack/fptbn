@@ -15,7 +15,7 @@ test('demo renders all trend groups, class drilldown and lesson evidence',async(
   $('demoButton').click();assert.equal($('content').querySelectorAll('tbody tr').length,0);assert.equal($('exportButton').disabled,true);
 }finally{dom.window.close();}});
 test('student text is rendered safely, filtering/export are scoped, and bad dates are explained',async()=>{const {dom,w,$}=await fixture();try{
-  $('demoButton').click();$('addButton').click();const form=$('studentForm');for(const [key,value]of Object.entries({ho_ten:'<img src=x onerror=alert(1)>',ma_hs:'DEMO-X',lop:'7A1',muc_tieu:'Mục tiêu <script>alert(1)</script>'}))form.elements.namedItem(key).value=value;
+  $('demoButton').click();$('addButton').click();const form=$('studentForm');form.elements.namedItem('monitor_student_id').value='106';form.elements.namedItem('monitor_class_id').value='1';for(const [key,value]of Object.entries({ho_ten:'<img src=x onerror=alert(1)>',ma_hs:'DEMO-X',lop:'7A1',muc_tieu:'Mục tiêu <script>alert(1)</script>'}))form.elements.namedItem(key).value=value;
   form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));assert.equal($('content').querySelectorAll('img,script').length,0);assert.match($('content').textContent,/<img src=x/);
   $('search').value='DEMO-X';$('search').dispatchEvent(new w.Event('input'));assert.equal($('content').querySelectorAll('tbody tr').length,1);
   let exported;w.Blob=class{constructor(parts){exported=parts.join('');}};w.URL.createObjectURL=()=> 'blob:fixture';w.URL.revokeObjectURL=()=>{};w.HTMLAnchorElement.prototype.click=()=>{};$('exportButton').click();assert.match(exported,/DEMO-X/);assert.equal(exported.includes('DEMO-01'),false);
@@ -25,4 +25,12 @@ test('logout invalidates in-flight refreshes and clears personal details',async(
   let release,startedResolve;const started=new Promise(resolve=>{startedResolve=resolve;});
   const response=body=>Response.json(body);const fetcher=async url=>{if(url.endsWith('/health'))return response({configured:true});if(url.endsWith('/session'))return response({role:'admin'});if(url.endsWith('/students')){startedResolve();return new Promise(resolve=>{release=()=>resolve(response({students:[{id:'secret',ma_hs:'secret',ho_ten:'Private pupil',lop:'7A1',trang_thai:'Đang theo dõi'}]}));});}return response({teachers:[],schedules:[],observations:[]});};
   const {dom,$}=await fixture({token:'a'.repeat(64),fetcher});try{await started;$('logoutButton').click();release();await new Promise(resolve=>setTimeout(resolve,10));assert.equal($('content').textContent.includes('Private pupil'),false);assert.equal($('loginButton').classList.contains('hidden'),false);}finally{dom.window.close();}
+});
+test('roster picker selects an existing pupil and keeps identity fields read-only',async()=>{
+ const {dom,w,$}=await fixture();try{
+  $('demoButton').click();$('addButton').click();$('rosterQuery').value='DEMO';$('rosterSearch').click();await new Promise(resolve=>setTimeout(resolve,5));
+  const choice=$('rosterResults').querySelector('button');assert.ok(choice);choice.click();const form=$('studentForm');
+  assert.equal(form.elements.namedItem('monitor_student_id').value,'106');assert.equal(form.elements.namedItem('ho_ten').value,'Học sinh minh họa F');assert.equal(form.elements.namedItem('ho_ten').readOnly,true);assert.equal(form.elements.namedItem('lop').value,'7A1');
+  form.elements.namedItem('muc_tieu').value='Mục tiêu hỗ trợ';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));assert.match($('content').textContent,/Học sinh minh họa F/);
+ }finally{dom.window.close();}
 });

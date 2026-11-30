@@ -10,6 +10,29 @@ const pages = {
   schedules:['Tiết học từ FSP','Thời khóa biểu do extension Chrome gửi từ FSP của từng giáo viên.','Tiết học đã đồng bộ'],
   teachers:['Giáo viên & phân quyền','Cấp mã kết nối riêng và giới hạn lớp mỗi giáo viên được truy cập.','Kết nối giáo viên']
 };
+let rosterGeneration=0,rosterOffset=0,rosterQuery='';
+async function searchRoster(more=false) {
+  const query=$('rosterQuery').value.trim();if(query.length<2){$('rosterStatus').textContent='Nhập ít nhất 2 ký tự để tìm tên, mã học sinh hoặc lớp.';return;}
+  const generation=++rosterGeneration,epoch=state.epoch;if(!more){rosterOffset=0;rosterQuery=query;$('rosterResults').replaceChildren();}else if(query!==rosterQuery){return searchRoster(false);}
+  $('rosterStatus').textContent='Đang tìm trong danh sách học sinh của trường…';$('rosterSearch').disabled=true;$('rosterMore').disabled=true;
+  try {
+    const result=state.demo?{students:[{monitor_student_id:106,monitor_class_id:1,ma_hs:'DEMO-06',ho_ten:'Học sinh minh họa F',lop:'7A1',school_year_name:'Minh họa'}],hasMore:false}:await api(`roster?q=${encodeURIComponent(query)}&offset=${rosterOffset}`);
+    if(generation!==rosterGeneration||epoch!==state.epoch||!$('studentDialog').open)return;
+    for(const pupil of result.students){
+      const tracked=state.students.find(s=>Number(s.monitor_student_id)===Number(pupil.monitor_student_id));
+      const choice=button(`${pupil.ho_ten} · ${pupil.ma_hs} · ${pupil.lop}${tracked?' · Đã có hồ sơ':''}`,()=>{
+        if(tracked&&tracked.id!==state.editing?.id){editStudent(tracked);return;}
+        if(state.editing&&Number(state.editing.monitor_student_id)!==Number(pupil.monitor_student_id)){$('rosterStatus').textContent='Hồ sơ này thuộc học sinh khác. Đóng và chọn Thêm hồ sơ theo dõi để tạo hồ sơ mới.';return;}
+        for(const key of ['monitor_student_id','monitor_class_id','ma_hs','ho_ten','lop'])$('studentForm').elements.namedItem(key).value=pupil[key];
+        $('rosterStatus').textContent=`Đã chọn ${pupil.ho_ten}, lớp ${pupil.lop}. Hãy bổ sung nội dung và mục tiêu hỗ trợ.`;
+        $('rosterResults').replaceChildren();$('rosterMore').classList.add('hidden');
+      },'rosterchoice');$('rosterResults').append(choice);
+    }
+    rosterOffset+=result.students.length;$('rosterMore').classList.toggle('hidden',!result.hasMore);
+    $('rosterStatus').textContent=result.students.length?`Đã tìm thấy ${rosterOffset} kết quả${result.hasMore?', có thể xem thêm':''}. Chọn học sinh để tiếp tục.`:'Không tìm thấy học sinh đang hoạt động trong năm học hiện tại. Thử mã học sinh hoặc lớp.';
+  } catch(e){if(generation===rosterGeneration&&epoch===state.epoch)$('rosterStatus').textContent=e.message;}
+  finally{if(generation===rosterGeneration){$('rosterSearch').disabled=false;$('rosterMore').disabled=false;}}
+}
 const ready = () => state.loaded || state.demo;
 function node(tag, text, cls) {const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(cls)e.className=cls; return e;}
 function notify(text, type='') {$('notice').textContent=text; $('notice').className=`notice ${type}`;}
@@ -53,7 +76,7 @@ function empty(text) {const d=node('div',undefined,'empty');d.append(node('span'
 function render() {
   const info=pages[state.page],studentPage=['dashboard','students'].includes(state.page);
   $('pageTitle').textContent=info[0];$('pageDescription').textContent=info[1];$('listTitle').textContent=info[2];$('breadcrumb').textContent=info[0];
-  $('addButton').textContent=state.page==='teachers'?'Cấp kết nối':'Thêm học sinh';$('addButton').classList.toggle('hidden',!studentPage&&state.page!=='teachers');$('addButton').disabled=!ready();
+  $('addButton').textContent=state.page==='teachers'?'Cấp kết nối':'Thêm hồ sơ theo dõi';$('addButton').classList.toggle('hidden',!studentPage&&state.page!=='teachers');$('addButton').disabled=!ready();
   $('demoButton').textContent=state.demo?'Thoát minh họa':'Xem minh họa';$('loginButton').classList.toggle('hidden',!!state.token);$('logoutButton').classList.toggle('hidden',!state.token);
   $('exportButton').disabled=!ready();$('exportButton').classList.toggle('hidden',!['dashboard','students','classes'].includes(state.page));
   $('connection').textContent=state.demo?'Dữ liệu minh họa':state.loaded?'Đã kết nối dữ liệu':state.configured?'Chờ đăng nhập':'Chưa cấu hình dữ liệu';$('connection').classList.toggle('connected',state.loaded&&!state.demo);
@@ -70,7 +93,7 @@ function render() {
   const query=$('search').value.toLocaleLowerCase('vi');
   if(studentPage) {
     headers=['Học sinh / lớp','Mục tiêu hỗ trợ','Tiến bộ','Ghi nhận trong kỳ','Xem lại',''];
-    rows=visibleItems(report).map(r=>{const s=r.student,name=stacked(s.ho_ten,`${s.ma_hs} · ${s.lop}`),target=stacked(s.muc_tieu||'Chưa thiết lập mục tiêu',s.noi_dung,'description');const progress=node('div');progress.append(trendBadge(r.trend),node('div',r.delta===null?'Cần ≥2 ngày có ghi nhận mỗi kỳ':`Điểm TB: ${score(r.before.average)} → ${score(r.current.average)}`,'subtext'));const counts=stacked(`${r.current.count} hợp lệ`,`${pct(r.current.positiveRate)} ghi nhận tiến bộ · ${r.current.distribution['9']} chưa quan sát`);const review=stacked(shortDate(s.ngay_xem_lai),s.gv_phu_trach||'Chưa giao người phụ trách');if(r.overdue)review.append(badge('Quá ngày xem lại','declining'));const actions=node('div',undefined,'rowactions');actions.append(button('Chi tiết',()=>detail(r)),button('Sửa hồ sơ',()=>editStudent(s)));if(s.uu_tien==='Cần hỗ trợ sớm')name.append(badge(s.uu_tien,'orange'));name.append(node('div',s.trang_thai,'subtext'));return [name,target,progress,counts,review,actions];});
+    rows=visibleItems(report).map(r=>{const s=r.student,name=stacked(s.ho_ten,`${s.ma_hs} · ${s.lop}`),target=stacked(s.muc_tieu||'Chưa thiết lập mục tiêu',s.noi_dung,'description');const progress=node('div');progress.append(trendBadge(r.trend),node('div',r.delta===null?'Cần ≥2 ngày có ghi nhận mỗi kỳ':`Điểm TB: ${score(r.before.average)} → ${score(r.current.average)}`,'subtext'));const counts=stacked(`${r.current.count} hợp lệ`,`${pct(r.current.positiveRate)} ghi nhận tiến bộ · ${r.current.distribution['9']} chưa quan sát`);const review=stacked(shortDate(s.ngay_xem_lai),s.gv_phu_trach||'Chưa giao người phụ trách');if(r.overdue)review.append(badge('Quá ngày xem lại','declining'));const actions=node('div',undefined,'rowactions');actions.append(button('Chi tiết',()=>detail(r)),button('Sửa hồ sơ',()=>editStudent(s)));if(s.uu_tien==='Cần hỗ trợ sớm')name.append(badge(s.uu_tien,'orange'));name.append(node('div',s.trang_thai,'subtext'));if(s.source_active===false)name.append(badge('Cần kiểm tra lại lớp / hồ sơ nguồn','orange'));return [name,target,progress,counts,review,actions];});
   }
   if(state.page==='classes') {
     headers=['Lớp','Học sinh','Có tiến bộ','Chưa thay đổi rõ','Cần hỗ trợ thêm','Chưa đủ dữ liệu','Ghi nhận hợp lệ',''];
@@ -119,11 +142,12 @@ async function refresh() {
   } catch(e) {if(epoch===state.epoch)notify(`${e.message}${state.loaded?' Đang hiển thị bản dữ liệu trước lần làm mới này.':''}`,'error');return false;}
   finally {if(epoch===state.epoch)$('refreshButton').disabled=false;}
 }
-function editStudent(record) {state.editing=record||null;const form=$('studentForm');form.reset();delete form.dataset.pending;delete form.dataset.request;$('studentError').textContent='';$('studentDialogTitle').textContent=record?'Chỉnh sửa hồ sơ':'Thêm học sinh';if(record)for(const [k,v] of Object.entries(record)){const field=form.elements.namedItem(k);if(field)field.value=v;}$('studentDialog').showModal();}
+function editStudent(record) {state.editing=record||null;const form=$('studentForm');form.reset();delete form.dataset.pending;delete form.dataset.request;$('studentError').textContent='';$('studentDialogTitle').textContent=record?'Chỉnh sửa hồ sơ':'Thêm hồ sơ theo dõi';if(record)for(const [k,v] of Object.entries(record)){const field=form.elements.namedItem(k);if(field)field.value=v;}$('rosterSearch').disabled=false;$('rosterMore').disabled=false;$('rosterQuery').value=record?.ma_hs||'';$('rosterResults').replaceChildren();$('rosterMore').classList.add('hidden');$('rosterStatus').textContent=record?'Thông tin tên, mã và lớp lấy từ FPTBN Monitor. Tìm lại mã học sinh để cập nhật lớp khi cần.':'Tìm và chọn học sinh đã có trong FPTBN Monitor, sau đó nhập mục tiêu hỗ trợ.';rosterGeneration++;if(!$('studentDialog').open)$('studentDialog').showModal();}
 function editTeacher(record) {if(state.demo){notify('Kết nối dữ liệu thật để cấp mã giáo viên. Minh họa không tạo mã truy cập.');return;}state.editing=record||null;const form=$('teacherForm');form.reset();delete form.dataset.pending;delete form.dataset.request;$('teacherError').textContent='';$('teacherDialogTitle').textContent=record?'Quản lý kết nối giáo viên':'Cấp kết nối giáo viên';if(record)for(const [k,v] of Object.entries(record)){const field=form.elements.namedItem(k);if(field)field.value=v;}$('teacherDialog').showModal();}
 async function saveForm(event,kind) {
   event.preventDefault();const form=event.target,submit=form.querySelector('[type="submit"]'),error=$(kind==='students'?'studentError':'teacherError'),epoch=state.epoch;
   const body=Object.fromEntries(new FormData(form));if(state.editing)Object.assign(body,{id:state.editing.id,phien_ban:state.editing.phien_ban});
+  if(kind==='students'&&!(Number(body.monitor_student_id)>0&&Number(body.monitor_class_id)>0)){error.textContent='Tìm và chọn học sinh trong FPTBN Monitor trước khi lưu.';return;}
   const fingerprint=JSON.stringify(body);if(form.dataset.pending!==fingerprint){form.dataset.pending=fingerprint;form.dataset.request=crypto.randomUUID();}body.requestId=form.dataset.request;submit.disabled=true;error.textContent='';
   try {
     if(state.demo){state.students=state.students.filter(s=>s.id!==body.id).concat({...body,id:body.id||crypto.randomUUID(),phien_ban:Number(body.phien_ban||0)+1});$('studentDialog').close();notify('Đã đổi dữ liệu minh họa trong bộ nhớ, chưa lưu dữ liệu thật.','demo-strip');render();return;}
@@ -139,13 +163,15 @@ function demoData() {
     ['c','8A2','Học sinh minh họa C','Chuẩn bị đủ học liệu trước giờ học.','Cần hỗ trợ sớm'],
     ['d','8A2','Học sinh minh họa D','Tập trung trong hoạt động nhóm.','Thông thường'],
     ['e','9A3','Học sinh minh họa E','Tham gia thảo luận cùng nhóm.','Thông thường']
-  ].map(([id,lop,ho_ten,muc_tieu,uu_tien],i)=>({id,lop,ho_ten,muc_tieu,uu_tien,ma_hs:`DEMO-0${i+1}`,noi_dung:'Hồ sơ giả lập để thử báo cáo, không phải học sinh thật.',trang_thai:'Đang theo dõi',gv_phu_trach:'giaovien@example.test',ngay_xem_lai:A.shift(today,i===2?-2:7),phien_ban:1}));
+  ].map(([id,lop,ho_ten,muc_tieu,uu_tien],i)=>({id,lop,ho_ten,muc_tieu,uu_tien,ma_hs:`DEMO-0${i+1}`,monitor_student_id:i+1,monitor_class_id:i+1,noi_dung:'Hồ sơ giả lập để thử báo cáo, không phải học sinh thật.',trang_thai:'Đang theo dõi',gv_phu_trach:'giaovien@example.test',ngay_xem_lai:A.shift(today,i===2?-2:7),phien_ban:1}));
   const schedules=[],observations=[];
   const profiles={a:[0,0,1,2],b:[0,0,0,0],c:[1,1,-1,-1],d:[9,9,9,1],e:[1,1,2,2]};
   students.forEach(s=>[-20,-17,-6,-1].forEach((offset,i)=>{const ngay=A.shift(today,offset),slot=`${s.lop}-${i}`;if(!schedules.some(x=>x.id===slot))schedules.push({id:slot,lop:s.lop,ngay,tiet:'2',mon:'Môn học minh họa',giao_vien:'demo-teacher',bat_dau:'08:30',ket_thuc:'09:15',phong:'Phòng minh họa',si_so:25});observations.push({id:`${s.id}-${i}`,hoc_sinh_id:s.id,tiet_id:slot,giao_vien:'demo-teacher',muc_do:String(profiles[s.id][i]),nhan_xet:i>1?'Minh chứng trong kỳ hiện tại (minh họa).':'Minh chứng kỳ trước (minh họa).',cap_nhat_luc:ngay+'T03:00:00Z'});}));
   return {students,schedules,observations,teachers:[{id:'demo-teacher',ho_ten:'Giáo viên minh họa',email:'giaovien@example.test',lop_duoc_phep:'7A1,8A2,9A3',trang_thai:'Hoạt động'}]};
 }
 $('studentForm').onsubmit=e=>saveForm(e,'students');$('teacherForm').onsubmit=e=>saveForm(e,'teachers');
+$('rosterSearch').onclick=()=>searchRoster();$('rosterMore').onclick=()=>searchRoster(true);
+$('rosterQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchRoster();}};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('tokenDialog').addEventListener('close',()=>{$('teacherToken').value='';});
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{state.page=b.dataset.page;$('search').value='';$('trendFilter').value='';render();});
@@ -159,5 +185,5 @@ $('logoutButton').onclick=()=>{state.epoch++;sessionStorage.removeItem('sgAdminT
 $('copyToken').onclick=async()=>{try{await navigator.clipboard.writeText(`Máy chủ: ${$('serverAddress').value}\nMã kết nối: ${$('teacherToken').value}`);$('copyToken').textContent='Đã sao chép';}catch{$('teacherToken').select();}};
 $('demoButton').onclick=()=>{if(state.token){notify('Đăng xuất trước khi mở minh họa.');return;}state.epoch++;state.demo=!state.demo;clearData();if(state.demo){Object.assign(state,demoData());resetPeriod();$('periodPreset').value='14';}render();notify(state.demo?'ĐANG XEM MINH HỌA · Tên học sinh và mọi ghi nhận đều là dữ liệu giả lập, chỉ lưu trong bộ nhớ.':'Đã thoát minh họa. Đăng nhập để xem dữ liệu thật.',state.demo?'demo-strip':'');};
 $('exportButton').onclick=()=>{if(!ready()||!state.report)return;let report;try{report=getReport();}catch(e){notify(e.message,'error');return;}report.items=visibleItems(report);const url=URL.createObjectURL(new Blob([A.csv(report)],{type:'text/csv;charset=utf-8'})),a=node('a');a.href=url;a.download=`student-growth-${state.demo?'MINH-HOA-':''}${report.from}_${report.to}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-async function start(){resetPeriod();render();try{const response=await fetch('/student-growth/api/health',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error();const h=await response.json();state.configured=h.configured;if(!state.demo)notify(h.configured?'Máy chủ đã cấu hình nguồn dữ liệu. Đăng nhập để tải hồ sơ và báo cáo.':'Chưa cấu hình nguồn dữ liệu. Bạn có thể xem minh họa; dữ liệu thật cần kết nối Google Sheets trên máy chủ.');render();if(state.token)await refresh();}catch{if(!state.demo)notify('Chưa kết nối được máy chủ. Có thể mở minh họa để xem giao diện.','error');}}
+async function start(){resetPeriod();render();try{const response=await fetch('/student-growth/api/health',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error();const h=await response.json();state.configured=h.configured;if(!state.demo)notify(h.configured?'Máy chủ đã cấu hình nguồn dữ liệu. Đăng nhập để tải hồ sơ và báo cáo.':'Chưa cấu hình nguồn dữ liệu. Bạn có thể xem minh họa; dữ liệu thật cần khởi tạo database trên VPS.');render();if(state.token)await refresh();}catch{if(!state.demo)notify('Chưa kết nối được máy chủ. Có thể mở minh họa để xem giao diện.','error');}}
 start();

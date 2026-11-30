@@ -57,7 +57,7 @@ function scan(){
   if(notice.dataset.sig===signature)return;
   notice.dataset.sig=signature;
   notice.replaceChildren(el('strong','Student Growth · Thời khóa biểu'),el('div',hidden?'Đang ẩn thông tin':slots.length?`Đã đọc ${slots.length} tiết từ FSP`:'Chưa thấy tiết học trong tuần đang chọn'));
-  if(!hidden){notice.append(btn(`Xem ${slots.length} tiết`,showTimetable),btn('Gửi lịch đến quản trị',async()=>{const message=el('p','Đang gửi lịch…');notice.append(message);try{const result=await SGGrowthConnection.sync(parse());message.textContent=`Đã gửi ${result.saved} tiết đến máy chủ và Google Sheets.`;}catch(e){message.textContent=e.message;}}));if(next)notice.append(el('div',`${next.cls} · Tiết ${next.slot} · Nhắc đánh giá demo`),btn('Mở phiếu demo',()=>open(next)),btn('Bỏ qua nhắc',()=>{dismissed.add(next.key);scan();}));}
+  if(!hidden){notice.append(btn(`Xem ${slots.length} tiết`,showTimetable),btn('Gửi lịch đến quản trị',async()=>{const message=el('p','Đang gửi lịch…');notice.append(message);try{const result=await SGGrowthConnection.sync(parse());message.textContent=`Đã gửi ${result.saved} tiết đến máy chủ trong database VPS.`;}catch(e){message.textContent=e.message;}}));if(next)notice.append(el('div',`${next.cls} · Tiết ${next.slot} · Nhắc đánh giá demo`),btn('Mở phiếu demo',()=>open(next)),btn('Bỏ qua nhắc',()=>{dismissed.add(next.key);scan();}));}
   notice.append(btn(hidden?'Hiện lại':'Ẩn khi trình chiếu',()=>{hidden=!hidden;if(hidden)close();scan();}));
 }
 function schedule(){clearTimeout(timer);timer=setTimeout(scan,180)}
