@@ -90,7 +90,7 @@ function render() {
   const canEdit=state.demo||state.session?.role==='admin'||state.session?.editClassIds?.length;
   $('addButton').classList.toggle('hidden',!studentPage||!canEdit);
   $('adminAccessLink').classList.toggle('hidden',state.session?.role!=='admin');
-  const labels={homeroom:'GVCN',grade_lead:'Khối trưởng',subject:'GVBM'};$('roleInfo').textContent=state.session?`${state.session.name||state.session.email||'Admin'} · ${state.session.role==='admin'?'Quản trị':state.session.roles.map(r=>labels[r]).join(', ')}`:'';
+  const labels={homeroom:'GVCN',grade_lead:'Khối trưởng THCS',subject:'GVBM'};$('roleInfo').textContent=state.session?`${state.session.name||state.session.email||'Admin'} · ${state.session.role==='admin'?'Quản trị':state.session.roles.map(r=>labels[r]).join(', ')}`:'';
   document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('hidden',!state.demo&&state.loaded&&!state.session?.canReview&&['dashboard','classes','observations'].includes(b.dataset.page));});
   stats(report);charts(report);$('stats').classList.toggle('hidden',['teachers','schedules'].includes(state.page));
   $('qualityNotice').classList.toggle('hidden',!report.unmatched);$('qualityNotice').textContent=`Có ${report.unmatched} ghi nhận không khớp tiết học hoặc mức đánh giá, chưa được tính vào báo cáo. Người phụ trách cần kiểm tra dữ liệu nguồn.`;

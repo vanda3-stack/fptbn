@@ -1,26 +1,33 @@
-# Student Growth 3.0
+# Student Growth 3.1
 
 Trang `/student-growth` dùng cùng database MySQL và phong cách giao diện navy của FPTBN Monitor. Giáo viên đăng nhập bằng email `@fe.edu.vn` và mật khẩu tài khoản giáo viên Monitor hiện có. Đây là đăng nhập tài khoản Monitor, không phải SSO Outlook/Google; không cần SG_ADMIN_TOKEN hoặc mã kết nối giáo viên của bản 2.x.
 
 ## Quyền và luồng sử dụng
 
-Admin đăng nhập `/admin` bằng tài khoản quản trị hiện tại, mở mục **Student Growth**, chọn giáo viên FE và lưu ba nhóm quyền độc lập:
+Admin đăng nhập `/admin` bằng tài khoản quản trị hiện tại, mở **Giáo viên**, tìm đúng tài khoản FE và bấm **Sửa tài khoản và phân quyền** (nút bút chì). Phân quyền không còn là một trang riêng.
 
-| Quyền | Phạm vi |
-| --- | --- |
-| GVCN | Thêm/sửa hồ sơ cần chú ý của HS thuộc các lớp chủ nhiệm được cấp; xem nhận xét tất cả môn và báo cáo của những lớp này |
-| GVBM | Extension hiển thị HS đang theo dõi trong các lớp giảng dạy được cấp; lưu đánh giá vào tiết của chính giáo viên |
-| Khối trưởng | Chỉ xem danh sách, nhận xét và tiến bộ trong các khối được cấp; nút chọn khối 6–12 cấp toàn bộ THCS & THPT hiện tại |
+Danh sách giáo viên bổ sung các cột GVCN/lớp chủ nhiệm, lớp giảng dạy và Student Growth. Bộ lọc cho phép xem GVCN, không là GVCN, tài khoản được vào web và khối trưởng THCS. Tên/mail và mã lớp đều dùng dữ liệu hiện có.
 
-Một giáo viên có thể kiêm nhiều quyền. Khối trưởng không sửa hồ sơ trừ khi cũng là GVCN của lớp đó. Bỏ chọn toàn bộ ba nhóm rồi lưu để thu hồi quyền Student Growth. Các tài khoản/lớp bị khóa hoặc năm học hết hiệu lực không tạo quyền mới. Cần rà soát phân công khi đổi năm học. Chưa có giao diện phân quyền xem các năm học đã kết thúc.
+Trong cửa sổ Sửa giáo viên:
 
-1. GVCN mở `/student-growth`, đăng nhập FE, chọn **Thêm hồ sơ theo dõi**.
-2. Tìm tên, mã HS hoặc lớp, chọn HS từ danh sách Monitor. Tìm kiếm chỉ trả HS lớp chủ nhiệm hiện tại, 30 kết quả/trang. Tên/mã/lớp được điền từ nguồn; bổ sung nội dung cần chú ý, mục tiêu, ưu tiên và ngày xem lại.
-3. GVBM đăng nhập FE trong popup extension 3.0, mở FSP và gửi lịch. Mở tiết để đánh giá HS cần chú ý và ghi minh chứng.
-4. Phiếu đang mở tự kiểm tra danh sách khoảng 20 giây và khi trở lại tab: HS GVCN vừa thêm xuất hiện, HS tạm dừng/ổn định bị gỡ; nhận xét chưa lưu của các HS còn theo dõi được giữ. Mở lại tiết luôn lấy dữ liệu mới. Trình duyệt có thể trì hoãn đồng hồ ở tab nền; lỗi kết nối có thông báo riêng, không được coi là đã đồng bộ.
-5. GVCN/khối trưởng bấm **Làm mới** trên website để xem minh chứng, báo cáo lớp, điểm so sánh và xuất CSV theo phạm vi được cấp.
+- **Là giáo viên chủ nhiệm:** chọn các lớp chủ nhiệm của năm học hiện tại.
+- **Cho phép đăng nhập website Student Growth:** chỉ bật cho GVCN hoặc khối trưởng THCS. Là GVCN nhưng chưa được bật quyền này thì chưa đăng nhập web được.
+- **Khối trưởng THCS:** xem tổng hợp và xuất báo cáo tất cả khối 6–9, kể cả không kiêm GVCN. Không tự có quyền sửa hồ sơ của các lớp ngoài chủ nhiệm.
+- **Lớp giảng dạy:** chọn các lớp GVBM đánh giá qua extension; có lọc THCS (6–9), THPT (10–12), tìm mã lớp và chọn hàng loạt theo cấp. Phân lớp giảng dạy không tự cấp quyền đăng nhập website.
 
-Quyền GVBM được Admin phân riêng cho các lớp họ thực sự dạy. Không tự coi lớp do trình duyệt FSP gửi lên là bằng chứng phân quyền. Khi gửi lịch, extension bỏ qua các tiết ngoài lớp được cấp; máy chủ vẫn kiểm tra lại từng tiết/HS. Chỉ đồng bộ tuần FSP đang mở, không tự đọc cả học kỳ hoặc sửa điểm danh.
+Một tài khoản có thể kiêm nhiều vai trò. Tài khoản mới được tạo bằng luồng Thêm giáo viên hiện tại; sau khi lưu, mở Sửa để phân công. Khóa tài khoản Monitor làm các quyền đăng nhập không còn hiệu lực.
+
+**Lưu giáo viên** cập nhật tên/email và quyền trong một transaction, qua đường POST cập nhật giáo viên hiện có. Phần lịch sử tác giả ghi nhận được đồng bộ theo email khi đổi tài khoản. Giao diện đọc lại tài khoản/phân quyền từ máy chủ và so phiên bản/nội dung trước khi báo thành công; nếu phản hồi ghi không rõ, bắt buộc tải lại tài khoản/quyền trước khi gửi tiếp. Lỗi SQL hiển thị mã chẩn đoán an toàn, không trả truy vấn, mật khẩu hoặc dữ liệu nhạy cảm.
+
+Luồng sử dụng:
+
+1. Admin cấp lớp chủ nhiệm và bật quyền web cho GVCN; cấp lớp dạy cho GVBM. Cấp riêng khối trưởng THCS và bật quyền web cho người xem tổng hợp.
+2. GVCN vào `/student-growth`, đăng nhập email FE và mật khẩu Monitor, tìm HS có sẵn trong lớp mình rồi bổ sung nội dung/mục tiêu hỗ trợ.
+3. GVBM đăng nhập FE trong extension, mở FSP và lưu nhận xét từng tiết. Tài khoản chỉ có lớp dạy dùng được extension nhưng bị chặn khi đăng nhập web hoặc gọi API báo cáo/danh sách web.
+4. HS GVCN vừa thêm xuất hiện trong phiếu đang mở khoảng 20 giây hoặc khi mở lại tiết. Nhận xét chưa lưu được giữ cho HS còn theo dõi.
+5. GVCN xem tiến bộ lớp mình; khối trưởng xem tổng hợp toàn THCS, tải CSV để tổng hợp báo cáo lãnh đạo. Chưa có chức năng tự gửi email báo cáo.
+
+Quyền GVBM được Admin phân cho lớp thực sự giảng dạy; không tự tin cậy dữ liệu FSP do trình duyệt gửi làm bằng chứng quyền. Lớp/năm học hết hiệu lực không tạo quyền. Cần rà soát phân công khi đổi năm học.
 
 ## Liên kết dữ liệu HS hiện có
 
@@ -32,11 +39,11 @@ Dữ liệu trả về website được lọc ở máy chủ. GVCN/khối trư�
 
 ## Phiên và đăng nhập
 
-Tài khoản giáo viên phải đang hoạt động, có mật khẩu trong Monitor và được Admin cấp ít nhất một quyền Student Growth. Chưa được cấp quyền thì không đọc danh sách HS. Email khác `@fe.edu.vn` không được đăng nhập Student Growth.
+Tài khoản giáo viên phải đang hoạt động, có mật khẩu trong Monitor và được Admin bật quyền web kèm lớp chủ nhiệm hoặc quyền khối trưởng THCS. GVBM chỉ cần lớp giảng dạy để đăng nhập extension. Chưa được cấp quyền thì không đọc danh sách HS. Email khác `@fe.edu.vn` không được đăng nhập Student Growth.
 
 Phiên web tối đa 8 giờ, extension tối đa 7 ngày. Database chỉ lưu hash phiên. Extension lưu mã phiên, không lưu mật khẩu. Phiên tồn tại qua restart Node; đổi mật khẩu/khóa tài khoản Monitor làm phiên cũ không còn hợp lệ. Mỗi yêu cầu đọc/ghi lấy quyền hiện hành; transaction kiểm tra lại sau khi lấy khóa ghi. Đăng xuất thu hồi phiên FE hiện tại.
 
-Admin mở Student Growth từ liên kết trong trang phân quyền bằng phiên admin Monitor hiện tại. API phân quyền luôn qua middleware admin, xác minh admin còn hoạt động, dùng kiểm tra phiên bản để ngăn lưu đè phân công mới hơn và lưu lịch sử thay đổi quyền.
+Admin mở Student Growth bằng phiên admin Monitor hiện tại. API phân quyền luôn qua middleware admin, xác minh admin còn hoạt động, dùng kiểm tra phiên bản để ngăn lưu đè phân công mới hơn và lưu lịch sử thay đổi quyền.
 
 CORS chấp nhận cùng origin, FSP và Chrome extension origin đúng định dạng; mỗi yêu cầu vẫn cần bearer FE hợp lệ và quyền lớp. Không dùng cookie để đăng nhập ngầm. Vì ID unpacked extension có thể khác giữa các máy, không cần nhập từng ID vào `.env`. Các cấu hình origin bổ sung cũ vẫn được giữ tương thích. Trang có CSP/no-store và API đi qua giới hạn lưu lượng Monitor.
 
@@ -58,21 +65,21 @@ Khởi tạo là additive/rerunnable, không xóa dữ liệu 2.2, không thay m
 | sg_observations | Ghi nhận hiện hành theo HS–GV–tiết |
 | sg_revisions | Các phiên bản hồ sơ/đánh giá và mã yêu cầu chống ghi trùng |
 | sg_write_lock | Khóa chung giữa các tiến trình ghi |
-| sg_schema_versions | Phiên bản schema; bản 3.0 yêu cầu version 2 |
-| sg_access | Phân lớp chủ nhiệm, lớp giảng dạy, phạm vi khối và phiên bản |
+| sg_schema_versions | Phiên bản schema; bản 3.1 yêu cầu version 3 |
+| sg_access | Phân lớp chủ nhiệm, lớp giảng dạy, khối THCS, cờ web_enabled và phiên bản |
 | sg_sessions | Hash phiên FE, hạn dùng và dấu kiểm tra đổi mật khẩu |
 | sg_access_audit | Lịch sử thay đổi phân quyền của Admin |
 
-Ghi hồ sơ, ghi nhận, phân quyền và đăng nhập dùng transaction InnoDB cùng khóa hàng; lỗi rollback phần hiện hành và lịch sử. SQL dùng tham số; dữ liệu nhận xét là văn bản. Quyền được kiểm tra lại bên trong transaction. Lưu theo phiên bản chống ghi đè hồ sơ đang được người khác chỉnh sửa; mã yêu cầu giữ tính idempotent khi gửi lại.
+Ghi hồ sơ, ghi nhận, phân quyền và đăng nhập dùng transaction InnoDB cùng khóa hàng; lỗi rollback phần hiện hành và lịch sử, kể cả khi lưu đồng thời tài khoản giáo viên và quyền. SQL dùng tham số; dữ liệu nhận xét là văn bản. Quyền được kiểm tra lại bên trong transaction. Lưu theo phiên bản chống ghi đè hồ sơ đang được người khác chỉnh sửa; mã yêu cầu giữ tính idempotent khi gửi lại.
 
-Để cập nhật từ 2.2: lấy đúng commit nhánh `feature/outline-essay-grading`, `npm ci`, syntax/tests, chạy khởi tạo, rồi restart service `vpanel-node@1-2.service`. `--configure` cũ còn được chấp nhận nhưng không sinh SG_ADMIN_TOKEN. Khóa cũ trong `.env` không cần xóa; bản 3.0 không dùng nó để đăng nhập. Chạy:
+Để cập nhật từ bản trước: lấy đúng commit nhánh `feature/outline-essay-grading`, `npm ci`, syntax/tests, chạy khởi tạo, rồi restart service `vpanel-node@1-2.service`. `--configure` cũ còn được chấp nhận nhưng không sinh SG_ADMIN_TOKEN. Khóa cũ trong `.env` không cần xóa; bản 3.1 không dùng nó để đăng nhập. Chạy:
 
 ```sh
 node scripts/student-growth-db.mjs --check
 curl -fsS https://fptbnmonitor.online/student-growth/api/health
 ```
 
-Health mong đợi: storage MySQL, version 3.0.0, databaseReady/configured true, auth FE Monitor. Sau cập nhật, Admin phải phân quyền trước khi giáo viên đăng nhập. Các phân công/mã 2.x không tự trở thành quyền FE mới; dữ liệu cũ vẫn giữ và tác giả FE nối theo email khi đăng nhập. Không tự nhập dữ liệu demo hoặc Google Sheets cũ.
+Health mong đợi: storage MySQL, version 3.1.0, databaseReady/configured true, auth FE Monitor. Sau cập nhật, Admin phải phân quyền trước khi giáo viên đăng nhập. Migration thêm cột web_enabled theo cách có thể chạy lại. GVCN/khối trưởng THCS đã được cấp quyền trước được giữ quyền web; các quyền đã tắt ở cột mới không bị bật lại khi chạy khởi tạo. GVBM đơn thuần không được kế thừa quyền web. Các mã 2.x không tự trở thành quyền FE mới; dữ liệu cũ vẫn giữ và tác giả FE nối theo email khi đăng nhập. Không tự nhập dữ liệu demo hoặc Google Sheets cũ.
 
 ## Extension
 

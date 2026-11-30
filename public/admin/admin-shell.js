@@ -1,6 +1,6 @@
 'use strict';
 (() => {
- const descriptions={dashboard:'Không gian làm việc',growth:'GVCN, GVBM và khối trưởng',students:'Hồ sơ và trạng thái',teachers:'Tài khoản giảng dạy',classes:'Danh sách và xếp lớp',years:'Cấu hình năm học',analytics:'Hoạt động và báo cáo',portal:'Trang mở đầu và quyền tab',settings:'Giờ học và thời gian ôn thi'};
+ const descriptions={dashboard:'Không gian làm việc',students:'Hồ sơ và trạng thái',teachers:'Tài khoản, lớp dạy và GVCN',classes:'Danh sách và xếp lớp',years:'Cấu hình năm học',analytics:'Hoạt động và báo cáo',portal:'Trang mở đầu và quyền tab',settings:'Giờ học và thời gian ôn thi'};
  const items=Array.from(document.querySelectorAll('.menu-item'));
  function markCurrent(){for(const item of items)item.setAttribute('aria-current',item.classList.contains('active')?'page':'false');}
  items.forEach((item,index)=>{

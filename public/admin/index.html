@@ -1844,7 +1844,6 @@ tbody tr:hover {
             </div>
 
 
-            <div class="menu-item" data-page="growth"><span>◎</span><span class="menu-label">Student Growth</span></div>
             <div class="menu-item" data-page="analytics" role="button" tabindex="0"><span>▥</span><span class="menu-label">Thống kê & báo cáo</span></div>
             <div class="menu-title">CẤU HÌNH HỆ THỐNG</div>
             <div class="menu-item" data-page="portal" role="button" tabindex="0"><span>☷</span><span class="menu-label">Trang mặc định & quyền HS</span></div>
@@ -2186,7 +2185,7 @@ tbody tr:hover {
             </section>
 
 
-<section id="page-growth" class="page"><div class="page-header"><div><div class="admin-kicker">STUDENT GROWTH</div><h2>Phân quyền theo dõi học sinh</h2><p>Giáo viên đăng nhập bằng email FE và mật khẩu tài khoản Monitor hiện có.</p></div><a class="btn btn-primary" href="/student-growth">Mở Student Growth</a></div><div class="card growthaccess"><div class="toolbar"><button id="growthAccessReload" type="button" class="btn btn-light">Làm mới phân quyền</button></div><p id="growthAccessMessage" role="status">Chọn mục này để tải phân quyền.</p><form id="growthAccessForm"><label>Giáo viên<input type="text" class="growthhint" value="Chọn tài khoản @fe.edu.vn đang hoạt động" disabled><select id="growthTeacher" required><option value="">Chọn giáo viên FE…</option></select></label><p id="growthSelected"></p><div class="growthaccessgrid"><fieldset><legend>GVCN · Quản lý hồ sơ</legend><p>Thêm, sửa và theo dõi học sinh trong những lớp chủ nhiệm được chọn.</p><div id="growthHomeroom" class="growthchecks"></div></fieldset><fieldset><legend>GVBM · Đánh giá qua FSP</legend><p>Extension hiển thị học sinh cần chú ý thuộc những lớp giảng dạy được chọn.</p><div id="growthSubject" class="growthchecks"></div></fieldset><fieldset><legend>Khối trưởng · Xem tổng hợp</legend><p>Chỉ xem báo cáo và minh chứng trong các khối được chọn. Có thể cấp toàn bộ THCS & THPT.</p><button type="button" id="growthAllSecondary" class="btn btn-light">Chọn toàn bộ khối 6–12</button><div id="growthLead" class="growthchecks"></div></fieldset></div><p>Một giáo viên có thể đồng thời có nhiều quyền. Bỏ chọn toàn bộ để thu hồi quyền Student Growth.</p><button id="growthAccessSave" type="submit" class="btn btn-primary" disabled>Lưu phân quyền</button></form></div></section>
+
             <!-- ==========================================
                  TEACHERS
             =========================================== -->
@@ -2204,7 +2203,7 @@ tbody tr:hover {
                     <div>
                         <div class="admin-kicker">Tài khoản giáo viên</div>
                         <h2>Quản lý giáo viên</h2>
-                        <p>Email FE là tài khoản đăng nhập FPTBN Monitor. Giáo viên tự chọn lớp đang giảng dạy sau khi đăng nhập.</p>
+                        <p>Quản lý tài khoản FE, lớp giảng dạy, GVCN và quyền đăng nhập Student Growth.</p>
                     </div>
 
                     <button class="btn btn-primary" onclick="openAddTeacher()">
@@ -2262,7 +2261,7 @@ tbody tr:hover {
                                 <option value="">Tất cả trạng thái</option>
                                 <option value="active">Đang hoạt động</option>
                                 <option value="locked">Đã khóa</option>
-                            </select>
+                            </select><select id="teacherHomeroomFilter" class="student-filter-select" aria-label="Lọc GVCN" disabled><option value="">Tất cả giáo viên</option><option value="yes">Là GVCN</option><option value="no">Không là GVCN</option><option value="web">Được vào Student Growth</option><option value="lead">Khối trưởng THCS</option></select>
                         </div>
 
                         <button class="btn btn-light" onclick="loadTeachers()">
@@ -2270,7 +2269,7 @@ tbody tr:hover {
                         </button>
                     </div>
 
-                    <div id="teacherError" class="api-error"></div>
+                    <div id="teacherError" class="api-error"></div><p id="teacherGrowthLoadStatus" class="teacher-growth-load" role="status">Chọn Giáo viên để tải phân công lớp.</p>
 
                     <div class="table-wrapper">
                         <table>
@@ -2278,7 +2277,7 @@ tbody tr:hover {
                                 <tr>
                                     <th>STT</th>
                                     <th>Email FE</th>
-                                    <th>Họ và tên</th>
+                                    <th>Họ và tên</th><th>GVCN / Lớp chủ nhiệm</th><th>Lớp giảng dạy</th><th>Student Growth</th>
                                     <th>Trạng thái</th>
                                     <th>Ngày tạo</th>
                                     <th>Thao tác</th>
@@ -2286,7 +2285,7 @@ tbody tr:hover {
                             </thead>
                             <tbody id="teacherTableBody">
                                 <tr>
-                                    <td colspan="6" class="table-message">Chọn mục Giáo viên để tải dữ liệu.</td>
+                                    <td colspan="9" class="table-message">Chọn mục Giáo viên để tải dữ liệu.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -3081,7 +3080,7 @@ tbody tr:hover {
 
 
 
-        </div>
+<section id="teacherGrowthFields" class="teacher-growth-fields"><h4>Phân công lớp & Student Growth</h4><p id="teacherGrowthMessage" role="status"></p><div class="teacher-growth-toolbar"><label>Cấp học<select id="teacherGrowthBand"><option value="secondary">THCS & THPT</option><option value="thcs">THCS · Khối 6–9</option><option value="thpt">THPT · Khối 10–12</option><option value="all">Tất cả cấp học</option></select></label><label>Tìm lớp<input id="teacherGrowthClassSearch" type="search" placeholder="Ví dụ 7A1"></label><button id="teacherGrowthReload" type="button" class="btn btn-light">Tải lại tài khoản/quyền</button></div><div class="teacher-growth-grid"><fieldset><legend>Chủ nhiệm & quyền website</legend><label class="teacher-growth-toggle"><input id="teacherIsHomeroom" type="checkbox"> Là giáo viên chủ nhiệm</label><div id="teacherGrowthHomeBox"><p>Chọn lớp chủ nhiệm của năm học hiện tại.</p><div id="teacherGrowthHomeList" class="teacher-growth-checks"></div></div><label class="teacher-growth-toggle"><input id="teacherIsThcsLead" type="checkbox"> Khối trưởng THCS · xem toàn bộ khối 6–9</label><label class="teacher-growth-toggle"><input id="teacherWebEnabled" type="checkbox"> Cho phép đăng nhập website Student Growth</label><p>GVCN được thêm/sửa HS và xem tiến bộ lớp mình. Khối trưởng THCS được xem tổng hợp, xuất báo cáo.</p></fieldset><fieldset><legend>Lớp giảng dạy · Extension FSP</legend><div class="teacher-growth-actions"><button type="button" class="btn btn-light" data-band="thcs">Chọn lớp THCS</button><button type="button" class="btn btn-light" data-band="thpt">Chọn lớp THPT</button><button type="button" class="btn btn-light" data-band="clear">Bỏ chọn</button></div><div id="teacherGrowthSubjectList" class="teacher-growth-checks"></div><p>GVBM dùng tài khoản này trên extension; chọn lớp giảng dạy không tự cấp quyền vào website.</p></fieldset></div></section>        </div>
 
 
         <div class="modal-footer">
@@ -3625,7 +3624,6 @@ const pageTitles = {
 
     years:
         "Năm học",
-    growth: "Student Growth",
     portal: "Trang mặc định & quyền HS",
     analytics: "Thống kê & báo cáo",
     settings: "Cài đặt truy cập"
@@ -6264,6 +6262,7 @@ async function toggleClassStatus(
 ================================================== */
 
 async function loadTeachers() {
+    const requestToken=sessionStorage.getItem('fptbnAdminToken');
 
     const table =
         document.getElementById(
@@ -6279,7 +6278,7 @@ async function loadTeachers() {
     table.innerHTML = `
         <tr>
             <td
-                colspan="6"
+                colspan="9"
                 class="table-message"
             >
                 Đang tải dữ liệu giáo viên...
@@ -6317,10 +6316,12 @@ async function loadTeachers() {
         }
 
 
-        teachers =
-            data.teachers || [];
+        if(sessionStorage.getItem('fptbnAdminToken')!==requestToken)return;
+        teachers = data.teachers || [];
 
 
+        if(window.StudentGrowthTeachers)await window.StudentGrowthTeachers.load();
+        if(sessionStorage.getItem('fptbnAdminToken')!==requestToken)return;
         applyTeacherFilters();
 
 
@@ -6362,7 +6363,7 @@ async function loadTeachers() {
         table.innerHTML = `
             <tr>
                 <td
-                    colspan="6"
+                    colspan="9"
                     class="table-message"
                 >
                     Không thể tải dữ liệu giáo viên.
@@ -6418,7 +6419,8 @@ function applyTeacherFilters() {
                         .includes(keyword) ||
                     String(teacher.full_name || "")
                         .toLowerCase()
-                        .includes(keyword);
+                        .includes(keyword) ||
+                    (window.StudentGrowthTeachers && window.StudentGrowthTeachers.searchable(teacher).toLowerCase().includes(keyword));
 
                 const matchesStatus =
                     !statusValue ||
@@ -6428,7 +6430,8 @@ function applyTeacherFilters() {
 
                 return (
                     matchesText &&
-                    matchesStatus
+                    matchesStatus &&
+                    (!window.StudentGrowthTeachers || window.StudentGrowthTeachers.matches(teacher,document.getElementById('teacherHomeroomFilter').value))
                 );
 
             }
@@ -6462,6 +6465,7 @@ if (teacherStatusFilter) {
 }
 
 
+document.getElementById('teacherHomeroomFilter').addEventListener('change',applyTeacherFilters);
 const teacherExcelFile =
     document.getElementById("teacherExcelFile");
 
@@ -6579,7 +6583,7 @@ function renderTeachers(list) {
         table.innerHTML = `
             <tr>
                 <td
-                    colspan="6"
+                    colspan="9"
                     class="table-message"
                 >
                     Chưa có giáo viên.
@@ -6660,6 +6664,7 @@ function renderTeachers(list) {
                         </td>
 
 
+                        ${window.StudentGrowthTeachers ? window.StudentGrowthTeachers.cells(teacher) : '<td>Chưa tải quyền</td><td>Chưa tải quyền</td><td>Chưa tải quyền</td>'}
                         <td>
                             ${status}
                         </td>
@@ -6686,7 +6691,7 @@ function renderTeachers(list) {
                                             ${teacher.id}
                                         )
                                     "
-                                    title="Sửa giáo viên"
+                                    title="Sửa tài khoản và phân quyền"
                                 >
                                     ✏️
                                 </button>
@@ -6766,6 +6771,7 @@ function openAddTeacher() {
         "";
 
 
+    if(window.StudentGrowthTeachers)window.StudentGrowthTeachers.edit(null);
     clearTeacherMessage();
 
 
@@ -6829,6 +6835,7 @@ function openEditTeacher(id) {
         teacher.full_name;
 
 
+    if(window.StudentGrowthTeachers)window.StudentGrowthTeachers.edit(teacher);
     clearTeacherMessage();
 
 
@@ -6937,10 +6944,11 @@ async function saveTeacher() {
         "Đang lưu...";
 
 
+    let growth;
     try {
 
-        const editing =
-            !!id;
+        const editing = !!id;
+        growth=editing&&window.StudentGrowthTeachers?window.StudentGrowthTeachers.payload(Number(id)):undefined;
 
 
         const response =
@@ -6966,8 +6974,8 @@ async function saveTeacher() {
 
                             email,
 
-                            full_name:
-                                fullName
+                            full_name: fullName,
+                            ...(growth ? {student_growth:growth} : {})
 
                         })
 
@@ -6976,8 +6984,7 @@ async function saveTeacher() {
             );
 
 
-        const data =
-            await response.json();
+        const data = window.StudentGrowthTeachers ? await window.StudentGrowthTeachers.parse(response) : await response.json();
 
 
         if (
@@ -6993,6 +7000,7 @@ async function saveTeacher() {
         }
 
 
+        if(growth)await window.StudentGrowthTeachers.verify(Number(id),growth,data.version,email,fullName);
         closeTeacherModal();
 
 
@@ -7009,7 +7017,7 @@ async function saveTeacher() {
 
 
     } catch (error) {
-
+        if(growth&&window.StudentGrowthTeachers)window.StudentGrowthTeachers.unknownSave();
         message.className =
             "modal-message error";
 
@@ -8600,7 +8608,7 @@ async function importSchoolExcel() {
 <script src="/js/classroom-access-admin.js?v=20261125-post"></script>
 <script src="/admin/portal-settings.js?v=20261124"></script>
 <script src="/admin/analytics.js?v=20261124"></script>
-<script src="/admin/student-growth-access.js?v=20261130"></script>
+<script src="/admin/teacher-growth-access.js?v=20261130-integrated"></script>
 <script src="/admin/admin-shell.js?v=20261125-dark"></script>
 
 </body>

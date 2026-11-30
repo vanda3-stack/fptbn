@@ -138,7 +138,7 @@ const excelUpload = multer({
 // MIDDLEWARE
 // =====================================================
 
-require('./lib/student-growth')(app,{db,adminTokens:adminLoginTokens,adminAuth});
+const studentGrowth=require('./lib/student-growth')(app,{db,adminTokens:adminLoginTokens,adminAuth});
 app.use("/api/ot", express.json({ limit: "1mb" }));
 app.use("/api/scan", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "64kb" }));
@@ -3335,6 +3335,7 @@ app.post("/api/admin/teachers", async (req, res) => {
 app.post(
     "/api/admin/teachers/:id/update",
     async (req, res) => {
+        if(req.body?.student_growth!==undefined)return studentGrowth.updateTeacher(req,res);
 
         try {
 

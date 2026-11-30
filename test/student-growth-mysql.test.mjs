@@ -19,9 +19,14 @@ test('real MySQL: persistence, roster linkage, transactions and concurrent APIs'
  await db.query("INSERT INTO classes VALUES (11,'7A1',1,1,7),(12,'7A2',1,1,7),(13,'6A1',2,1,6)");
  for(let i=1;i<=35;i++){await db.query('INSERT INTO students VALUES (?,?,?,?,?)',[i,'TEST-'+String(i).padStart(3,'0'),'Học sinh minh họa '+i,1,'not-returned']);await db.query('INSERT INTO student_enrollments VALUES (?,11)',[i]);}
  await db.query('INSERT INTO student_enrollments VALUES (1,13)');
- await db.query('CREATE TABLE teachers (id INT PRIMARY KEY,email VARCHAR(200),full_name VARCHAR(255),password_hash VARCHAR(255),is_active TINYINT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
- await db.query("INSERT INTO teachers VALUES (7,'home@fe.edu.vn','GVCN thử nghiệm','fixture-password',1),(8,'subject@fe.edu.vn','GVBM thử nghiệm','fixture-password',1),(9,'lead@fe.edu.vn','Khối trưởng thử nghiệm','fixture-password',1)");
- await initializeSchema(db);await initializeSchema(db);
+ await db.query('CREATE TABLE teachers (id INT PRIMARY KEY,email VARCHAR(200),full_name VARCHAR(255),password_hash VARCHAR(255),is_active TINYINT,updated_at TIMESTAMP NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+ await db.query("INSERT INTO teachers (id,email,full_name,password_hash,is_active) VALUES (7,'home@fe.edu.vn','GVCN thử nghiệm','fixture-password',1),(8,'subject@fe.edu.vn','GVBM thử nghiệm','fixture-password',1),(9,'lead@fe.edu.vn','Khối trưởng thử nghiệm','fixture-password',1)");
+ await db.query(`CREATE TABLE sg_access (teacher_id BIGINT UNSIGNED PRIMARY KEY,homeroom_json TEXT NOT NULL,subject_json TEXT NOT NULL,lead_grades_json TEXT NOT NULL,phien_ban INT UNSIGNED NOT NULL,cap_nhat_luc VARCHAR(24) NOT NULL,updated_by VARCHAR(36) NOT NULL) ENGINE=InnoDB`);
+ await db.query("INSERT INTO sg_access VALUES (901,'[11]','[]','[]',1,?,'1'),(902,'[]','[]','[6,7,8,9]',1,?,'1'),(903,'[]','[11]','[]',1,?,'1')",Array(3).fill(new Date().toISOString()));
+ await initializeSchema(db);
+ const [migrated]=await db.query('SELECT teacher_id,web_enabled FROM sg_access WHERE teacher_id>=901 ORDER BY teacher_id');assert.deepEqual(migrated.map(r=>Number(r.web_enabled)),[1,1,0]);
+ await db.query('UPDATE sg_access SET web_enabled=0 WHERE teacher_id=901');await initializeSchema(db);
+ const [[notReenabled]]=await db.query('SELECT web_enabled FROM sg_access WHERE teacher_id=901');assert.equal(Number(notReenabled.web_enabled),0);
  const env={LEGACY_AUTH:true,ADMIN_TOKEN:'admin-test-'.repeat(6)},store=new MySqlStore(db),api=createApi(env,store),api2=createApi(env,new MySqlStore(db));
  const call=(path,body,token=env.ADMIN_TOKEN,target=api)=>target(new Request('https://fptbnmonitor.online/api/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}));
  const pupil=(source=1,extra={})=>({monitor_student_id:source,monitor_class_id:11,noi_dung:'Cần hỗ trợ',muc_tieu:'Hoàn thành bài',uu_tien:'Thông thường',trang_thai:'Đang theo dõi',requestId:crypto.randomUUID(),...extra});
@@ -73,10 +78,10 @@ test('real MySQL: persistence, roster linkage, transactions and concurrent APIs'
    assert.equal((await store.transaction(tx=>tx.saveAccess({teacherId,version:0,homeroomIds,subjectIds,leadGrades},1))).version,1);
   }
   const fe=createApi({},new MySqlStore(db));
-  const login=async email=>{const r=await call('auth/login',{email,password:'fixture-password'},'',fe);assert.equal(r.status,200);return (await r.json()).token;};
+  const login=async(email,client='web')=>{const r=await call('auth/login',{email,password:'fixture-password',client},'',fe);assert.equal(r.status,200);return (await r.json()).token;};
   assert.equal((await call('auth/login',{email:'home@other.test',password:'fixture-password'},'',fe)).status,400);
   assert.equal((await call('auth/login',{email:'home@fe.edu.vn',password:'wrong'},'',fe)).status,401);
-  const home=await login('home@fe.edu.vn'),subject=await login('subject@fe.edu.vn'),lead=await login('lead@fe.edu.vn');
+  const home=await login('home@fe.edu.vn'),subject=await login('subject@fe.edu.vn','extension'),lead=await login('lead@fe.edu.vn');
   assert.equal((await call('students',pupil(30),lead,fe)).status,403);
   assert.equal((await (await call('roster?q=7A2',undefined,home,fe)).json()).students.length,0);
   assert.equal((await call('students',{...pupil(1),id:student.id,phien_ban:2,monitor_class_id:12},home,fe)).status,403);
@@ -92,6 +97,28 @@ test('real MySQL: persistence, roster linkage, transactions and concurrent APIs'
   assert.equal((await call('extension/students?class=7A1',undefined,subject,fe)).status,403);
   await db.query('UPDATE teachers SET password_hash=? WHERE id=7',['changed-fixture']);assert.equal((await call('session',undefined,home,fe)).status,401);
   assert.equal((await call('auth/logout',{},lead,fe)).status,200);assert.equal((await call('session',undefined,lead,fe)).status,401);
+ });
+
+ await t.test('teacher-account and rights update commit together; explicit website access is enforced',async()=>{
+  const {createRequire}=await import('node:module');const require=createRequire(import.meta.url),express=require('express');
+  const app=express(),admin=(req,res,next)=>{if(req.headers.authorization!=='Bearer fixture-admin')return res.status(401).json({error:'login'});req.adminId=1;next();};
+  const service=require('../lib/student-growth-admin')(app,{db,adminAuth:admin});app.use(express.json());app.post('/api/admin/teachers/:id/update',admin,service.updateTeacher);
+  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+  try{
+   const base='http://127.0.0.1:'+server.address().port,old=(await store.accessList()).find(t=>t.id===9);
+   const body={email:'lead-updated@fe.edu.vn',full_name:'Khối trưởng THCS cập nhật',student_growth:{version:old.version,homeroomIds:[],subjectIds:[],leadGrades:[6,7,8,9],webEnabled:true}};
+   const send=data=>fetch(base+'/api/admin/teachers/9/update',{method:'POST',headers:{Authorization:'Bearer fixture-admin','Content-Type':'application/json'},body:JSON.stringify(data)});
+   assert.equal((await send(body)).status,200);const updated=(await store.accessList()).find(t=>t.id===9);assert.equal(updated.email,body.email);assert.equal(updated.name,body.full_name);assert.equal(updated.webEnabled,true);assert.equal(updated.version,old.version+1);
+   assert.equal((await send({...body,full_name:'Stale overwrite'})).status,409);assert.equal((await store.accessList()).find(t=>t.id===9).name,body.full_name);
+   const fe=createApi({},new MySqlStore(db));const login=(email,client='web',password='fixture-password')=>call('auth/login',{email,password,client},'',fe);
+   assert.equal((await login(body.email)).status,200);
+   await store.transaction(tx=>tx.saveAccess({teacherId:8,version:2,homeroomIds:[],subjectIds:[11],leadGrades:[],webEnabled:false},1));
+   assert.equal((await login('subject@fe.edu.vn')).status,403);const subject=await (await login('subject@fe.edu.vn','extension')).json();assert.equal((await call('dashboard',undefined,subject.token,fe)).status,403);assert.equal((await call('extension/students?class=7A1',undefined,subject.token,fe)).status,200);
+   const home=(await store.accessList()).find(t=>t.id===7);await store.transaction(tx=>tx.saveAccess({teacherId:7,version:home.version,homeroomIds:[11],subjectIds:[],leadGrades:[],webEnabled:false},1));
+   assert.equal((await login('home@fe.edu.vn','web','changed-fixture')).status,403);
+   const current=(await store.accessList()).find(t=>t.id===9);await db.query("INSERT INTO sg_teachers (id,email,ho_ten,lop_duoc_phep,token_sha256,trang_thai,phien_ban,cap_nhat_luc,yeu_cau_id) VALUES ('collision','collision@fe.edu.vn','Fixture','','','Hoạt động',1,?,?)",[new Date().toISOString(),crypto.randomUUID()]);
+   const failed=await send({...body,email:'collision@fe.edu.vn',full_name:'Must roll back',student_growth:{...body.student_growth,version:current.version}});assert.equal(failed.status,409);const after=(await store.accessList()).find(t=>t.id===9);assert.equal(after.email,current.email);assert.equal(after.name,current.name);assert.equal(after.version,current.version);
+  }finally{await new Promise(resolve=>server.close(resolve));}
  });
 
 });
