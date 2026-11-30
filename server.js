@@ -55,8 +55,8 @@ const allowedOrigins = new Set((process.env.ALLOWED_ORIGINS || "https://fptbnmon
 let activeApiRequests = 0;
 app.use((req, res, next) => {
     const ip = req.ip || req.socket.remoteAddress || "unknown";
-    const api = req.path.startsWith("/api/");
-    const login = /\/(login|session-check)$/.test(req.path);
+    const api = req.path.startsWith("/api/") || req.path.startsWith('/student-growth/api/');
+    const login = /\/(login|session-check)$/.test(req.path) || req.path === '/student-growth/api/session';
     const importing = req.path.startsWith("/api/admin/students/import");
     const reject = () => {
         res.setHeader("Retry-After", "60");
@@ -138,6 +138,7 @@ const excelUpload = multer({
 // MIDDLEWARE
 // =====================================================
 
+require('./lib/student-growth')(app);
 app.use("/api/ot", express.json({ limit: "1mb" }));
 app.use("/api/scan", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "64kb" }));
