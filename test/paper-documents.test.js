@@ -31,3 +31,9 @@ test('An outstanding paper request cannot repopulate documents after logout',asy
  let finish;const c=documentClient({identity:{token:'active',student:{student_code:'FBN20310'}},respond:()=>new Promise(resolve=>finish=resolve)});
  await c.fire('paper-tab-show');await c.fire('student-portal-access',false);finish(paperReply({success:true,documents:[exampleDocument]}));await new Promise(setImmediate);assert.equal(c.host.innerHTML,'');
 });
+
+test('An open student paper tab removes an unpublished outline on its next refresh',async()=>{
+ let published=true;const c=documentClient({identity:{token:'active',student:{student_code:'FBN20310'}},respond:()=>paperReply({success:true,documents:published?[exampleDocument]:[]})});
+ await c.fire('paper-tab-show');assert(c.host.innerHTML.includes('<iframe'));
+ published=false;await c.poll();assert(c.host.innerHTML.includes('Chưa có đề cương'));assert(!c.host.innerHTML.includes('<iframe'));assert(!c.host.innerHTML.includes(exampleDocument.document_url));
+});
