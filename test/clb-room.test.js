@@ -32,6 +32,7 @@ test("CLB has only live-class assets and no study, exam, outline or practice UI"
   assert.deepEqual(scripts(clb),[
     "/socket.io/socket.io.js",
     "/js/screen-capture.js",
+    "/js/classroom-rtc.js",
     "/js/student.js",
     "/js/class-resources.js"
   ]);

@@ -1,4 +1,5 @@
 const socket = io({
+    tryAllTransports: true,
     transports: [
         "websocket",
         "polling"
@@ -77,7 +78,7 @@ const studentConnectTimeouts =
 
 const MAX_RETRIES = 3;
 
-const CONNECT_TIMEOUT = 10000;
+const CONNECT_TIMEOUT = 15000;
 
 
 // =====================================================
@@ -178,7 +179,7 @@ socket.on(
         for (const peers of [studentPeers, teacherPeers]) {
             const previous = Array.from(peers.values());
             peers.clear();
-            previous.forEach(peer => { try { peer.close(); } catch (_) {} });
+            previous.forEach(peer => { try { peer.screenWatch?.stop(); if (peer.connectTimer) clearTimeout(peer.connectTimer); if (peer.retryTimer) clearTimeout(peer.retryTimer); peer.close(); } catch (_) {} });
         }
         for (const id of studentNames.keys()) setStudentStatus(id, "Đang chờ kết nối lại", false);
 
@@ -369,20 +370,10 @@ socket.on(
         // RESET RETRY
         // =============================================
 
-        clearStudentRetry(
-            data.id
-        );
-
-
-        studentRetryCounts.set(
-            data.id,
-            0
-        );
-
-
-        // =============================================
-        // KẾT NỐI
-        // =============================================
+        if (!studentPeers.has(data.id)) {
+            clearStudentRetry(data.id);
+            studentRetryCounts.set(data.id, 0);
+        }
 
         connectToStudent(
             data.id
@@ -396,669 +387,88 @@ socket.on(
 // CONNECT TO STUDENT
 // =====================================================
 
-async function connectToStudent(
-    studentId,
-    isRetry = false
-) {
-
-    // =============================================
-    // HS KHÔNG CÒN TRONG LỚP
-    // =============================================
-
-    if (
-        !studentNames.has(
-            studentId
-        )
-    ) {
-
-        return;
-
-    }
-
-
-    console.log(
-        "CONNECT TO STUDENT:",
-        studentId,
-        isRetry
-            ? "RETRY"
-            : "FIRST"
-    );
-
-
-    // =============================================
-    // DỌN PEER CŨ
-    // =============================================
-
-    closeStudentPeer(
-        studentId
-    );
-
-
-    clearConnectTimeout(
-        studentId
-    );
-
-
-    pendingStudentIce.set(
-        studentId,
-        []
-    );
-
-
-    // =============================================
-    // CREATE PEER
-    // =============================================
-
-    const peer =
-        new RTCPeerConnection(
-            rtcConfig
-        );
-
-
-    studentPeers.set(
-        studentId,
-        peer
-    );
-
-
-    // =============================================
-    // STATUS
-    // =============================================
-
-    if (
-        isRetry
-    ) {
-
-        const retry =
-            studentRetryCounts.get(
-                studentId
-            ) || 1;
-
-
-        setStudentStatus(
-            studentId,
-            "🟡 Kết nối lại " +
-                retry +
-                "/" +
-                MAX_RETRIES,
-            false
-        );
-
-    } else {
-
-        setStudentStatus(
-            studentId,
-            "🟡 Đang kết nối",
-            false
-        );
-
-    }
-
-
-    // =============================================
-    // GV CHỈ NHẬN VIDEO
-    // =============================================
-
-    peer.addTransceiver(
-        "video",
-        {
-            direction:
-                "recvonly"
-        }
-    );
-
-
-    // =============================================
-    // NHẬN VIDEO HS
-    // =============================================
-
-    peer.ontrack =
-        event => {
-
-            // Peer cũ
-            if (
-                studentPeers.get(
-                    studentId
-                ) !== peer
-            ) {
-
-                return;
-
-            }
-
-
-            console.log(
-                "VIDEO RECEIVED:",
-                studentId
-            );
-
-
-            const video =
-                document.getElementById(
-                    "video-" +
-                    studentId
-                );
-
-
-            if (
-                !video ||
-                !event.streams ||
-                !event.streams[0]
-            ) {
-
-                return;
-
-            }
-
-
-            video.srcObject =
-                event.streams[0];
-
-
-            video
-                .play()
-                .catch(
-                    error => {
-
-                        console.warn(
-                            "VIDEO PLAY ERROR:",
-                            studentId,
-                            error
-                        );
-
-                    }
-                );
-
-
-            clearConnectTimeout(
-                studentId
-            );
-
-
-            clearStudentRetry(
-                studentId
-            );
-
-
-            studentRetryCounts.set(
-                studentId,
-                0
-            );
-
-
-            setStudentStatus(
-                studentId,
-                "🟢 Đang xem • 3 FPS",
-                true
-            );
-
-        };
-
-
-    // =============================================
-    // LOCAL ICE
-    // =============================================
-
-    peer.onicecandidate =
-        event => {
-
-            if (
-                !event.candidate
-            ) {
-
-                console.log(
-                    "ICE GATHERING COMPLETE:",
-                    studentId
-                );
-
-                return;
-
-            }
-
-
-            console.log(
-                "TEACHER ICE:",
-                studentId,
-                event.candidate.type,
-                event.candidate.protocol,
-                event.candidate.address
-            );
-
-
-            // =========================================
-            // DEBUG TURN
-            //
-            // Khi TURN hoạt động cần thấy:
-            //
-            // TEACHER ICE: ... relay udp 103.82.26.166
-            // =========================================
-
-            if (
-                event.candidate.type ===
-                "relay"
-            ) {
-
-                console.log(
-                    "✅ TURN RELAY AVAILABLE:",
-                    studentId,
-                    event.candidate.address,
-                    event.candidate.protocol
-                );
-
-            }
-
-
-            socket.emit(
-                "webrtc-ice",
-                {
-
-                    target:
-                        studentId,
-
-                    type:
-                        "student-screen",
-
-                    candidate:
-                        event.candidate
-
-                }
-            );
-
-        };
-
-
-    // =============================================
-    // ICE STATE
-    // =============================================
-
-    peer.oniceconnectionstatechange =
-        () => {
-
-            if (
-                studentPeers.get(
-                    studentId
-                ) !== peer
-            ) {
-
-                return;
-
-            }
-
-
-            console.log(
-                "ICE STATE:",
-                studentId,
-                peer.iceConnectionState
-            );
-
-
-            if (
-                peer.iceConnectionState ===
-                    "connected" ||
-                peer.iceConnectionState ===
-                    "completed"
-            ) {
-
-                clearConnectTimeout(
-                    studentId
-                );
-
-            }
-
-        };
-
-
-    // =============================================
-    // CONNECTION STATE
-    // =============================================
-
-    peer.onconnectionstatechange =
-        () => {
-
-            // =========================================
-            // CALLBACK CỦA PEER CŨ
-            // =========================================
-
-            if (
-                studentPeers.get(
-                    studentId
-                ) !== peer
-            ) {
-
-                return;
-
-            }
-
-
-            const state =
-                peer.connectionState;
-
-
-            console.log(
-                "Student WebRTC:",
-                studentId,
-                state
-            );
-
-
-            // =========================================
-            // CONNECTED
-            // =========================================
-
-            if (
-                state ===
-                "connected"
-            ) {
-
-                clearConnectTimeout(
-                    studentId
-                );
-
-
-                clearStudentRetry(
-                    studentId
-                );
-
-
-                studentRetryCounts.set(
-                    studentId,
-                    0
-                );
-
-
-                setStudentStatus(
-                    studentId,
-                    "🟢 Đang xem",
-                    true
-                );
-
-            }
-
-
-            // =========================================
-            // CONNECTING
-            // =========================================
-
-            else if (
-                state ===
-                "connecting"
-            ) {
-
-                setStudentStatus(
-                    studentId,
-                    "🟡 Đang kết nối",
-                    false
-                );
-
-            }
-
-
-            // =========================================
-            // DISCONNECTED
-            // =========================================
-
-            else if (
-                state ===
-                "disconnected"
-            ) {
-
-                setStudentStatus(
-                    studentId,
-                    "🟡 Mất kết nối - đang thử lại",
-                    false
-                );
-
-
-                scheduleStudentRetry(
-                    studentId,
-                    3000
-                );
-
-            }
-
-
-            // =========================================
-            // FAILED
-            // =========================================
-
-            else if (
-                state ===
-                "failed"
-            ) {
-
-                console.warn(
-                    "WEBRTC FAILED:",
-                    studentId
-                );
-
-
-                setStudentStatus(
-                    studentId,
-                    "🟡 Kết nối lỗi - đang thử lại",
-                    false
-                );
-
-
-                scheduleStudentRetry(
-                    studentId,
-                    1500
-                );
-
-            }
-
-
-            // =========================================
-            // CLOSED
-            // =========================================
-
-            else if (
-                state ===
-                "closed"
-            ) {
-
-                clearConnectTimeout(
-                    studentId
-                );
-
-            }
-
-        };
-
-
-    // =============================================
-    // CREATE OFFER
-    // =============================================
-
-    try {
-
-        const offer =
-            await peer
-                .createOffer({
-
-                    iceRestart:
-                        isRetry
-
-                });
-
-
-        // =========================================
-        // PEER ĐÃ BỊ THAY
-        // =========================================
-
-        if (
-            studentPeers.get(
-                studentId
-            ) !== peer
-        ) {
-
-            return;
-
-        }
-
-
-        await peer
-            .setLocalDescription(
-                offer
-            );
-
-
-        // =========================================
-        // SEND OFFER
-        // =========================================
-
-        socket.emit(
-            "webrtc-offer",
-            {
-
-                target:
-                    studentId,
-
-                type:
-                    "student-screen",
-
-                sdp:
-                    peer.localDescription
-
-            }
-        );
-
-
-        console.log(
-            "OFFER SENT:",
-            studentId,
-            isRetry
-                ? "(ICE RESTART)"
-                : ""
-        );
-
-
-        // =========================================
-        // CONNECTION TIMEOUT
-        //
-        // Đây là phần quan trọng:
-        //
-        // Nếu peer cứ nằm ở checking/connecting
-        // mà không chuyển failed,
-        // sau 10 giây hệ thống vẫn tự retry.
-        // =========================================
-
-        startConnectTimeout(
-            studentId,
-            peer
-        );
-
-
-    } catch (error) {
-
-        console.error(
-            "OFFER ERROR:",
-            studentId,
-            error
-        );
-
-
-        scheduleStudentRetry(
-            studentId,
-            1500
-        );
-
-    }
-
-}
-
-
-// =====================================================
-// CONNECTION TIMEOUT
-// =====================================================
-
-function startConnectTimeout(
-    studentId,
-    peer
-) {
-
-    clearConnectTimeout(
-        studentId
-    );
-
-
-    const timer =
-        setTimeout(
-            () => {
-
-                // =====================================
-                // PEER ĐÃ BỊ THAY
-                // =====================================
-
-                if (
-                    studentPeers.get(
-                        studentId
-                    ) !== peer
-                ) {
-
-                    return;
-
-                }
-
-
-                const state =
-                    peer.connectionState;
-
-
-                const iceState =
-                    peer.iceConnectionState;
-
-
-                console.warn(
-                    "CONNECTION TIMEOUT:",
-                    studentId,
-                    state,
-                    iceState
-                );
-
-
-                // =====================================
-                // NẾU VẪN CHƯA CONNECT
-                // =====================================
-
-                if (
-                    state !==
-                        "connected" &&
-                    iceState !==
-                        "connected" &&
-                    iceState !==
-                        "completed"
-                ) {
-
-                    setStudentStatus(
-                        studentId,
-                        "🟡 Kết nối chậm - đang thử lại",
-                        false
-                    );
-
-
-                    scheduleStudentRetry(
-                        studentId,
-                        100
-                    );
-
-                }
-
+async function connectToStudent(studentId, isRetry = false) {
+    if (!socket.connected || !studentNames.has(studentId)) return;
+    const existing = studentPeers.get(studentId);
+    // student-list and screen-ready can describe the same live capture.
+    if (!isRetry && existing && !["failed", "closed"].includes(existing.connectionState)) return;
+    clearStudentRetry(studentId);
+    closeStudentPeer(studentId);
+    clearConnectTimeout(studentId);
+    pendingStudentIce.set(studentId, []);
+    const peer = new RTCPeerConnection(rtcConfig);
+    peer.negotiationId = FPTBNClassroomRTC.negotiationId();
+    studentPeers.set(studentId, peer);
+    const current = () => studentPeers.get(studentId) === peer;
+    setStudentStatus(studentId, "🟡 Đang kết nối", false);
+    peer.addTransceiver("video", {direction: "recvonly"});
+    peer.ontrack = event => {
+        if (!current()) return;
+        const video = document.getElementById("video-" + studentId);
+        if (!video) return;
+        video.srcObject = event.streams?.[0] || new MediaStream([event.track]);
+        video.play().catch(error => console.warn("VIDEO PLAY:", error));
+        peer.screenWatch?.stop();
+        peer.screenWatch = FPTBNClassroomRTC.watchVideo(peer, video, {
+            isCurrent: current,
+            onFrame: () => {
+                clearConnectTimeout(studentId);
+                clearStudentRetry(studentId);
+                studentRetryCounts.set(studentId, 0);
+                setStudentStatus(studentId, "🟢 Đang xem", true);
             },
-            CONNECT_TIMEOUT
-        );
-
-
-    studentConnectTimeouts.set(
-        studentId,
-        timer
-    );
-
+            onTimeout: () => scheduleStudentRetry(studentId, 1000)
+        });
+        setStudentStatus(studentId, "🟡 Đang chờ hình đầu tiên", false);
+    };
+    peer.onicecandidate = event => {
+        if (current() && event.candidate && socket.connected) {
+            socket.emit("webrtc-ice", {target: studentId, type: "student-screen",
+                negotiationId: peer.negotiationId, candidate: event.candidate});
+        }
+    };
+    peer.onconnectionstatechange = () => {
+        if (!current()) return;
+        const state = peer.connectionState;
+        if (state === "connected") {
+            // Cancel a transient-disconnect retry, but keep the first-frame deadline.
+            clearStudentRetry(studentId);
+            if (!peer.screenHasFrame && !studentConnectTimeouts.has(studentId)) startConnectTimeout(studentId, peer);
+            setStudentStatus(studentId, peer.screenHasFrame ? "🟢 Đang xem" : "🟡 Đã kết nối • Đang chờ hình", !!peer.screenHasFrame);
+        } else if (state === "disconnected") {
+            peer.screenWatch?.wait();
+            setStudentStatus(studentId, "🟡 Mạng gián đoạn • Đang khôi phục", false);
+            scheduleStudentRetry(studentId, 8000);
+        } else if (state === "failed") {
+            setStudentStatus(studentId, "🟡 Kết nối lỗi • Đang khôi phục", false);
+            scheduleStudentRetry(studentId, 1000);
+        }
+    };
+    try {
+        const offer = await peer.createOffer();
+        if (!current()) return;
+        await peer.setLocalDescription(offer);
+        if (!current() || !socket.connected) return;
+        socket.emit("webrtc-offer", {target: studentId, type: "student-screen",
+            negotiationId: peer.negotiationId, sdp: peer.localDescription});
+        startConnectTimeout(studentId, peer);
+    } catch (error) {
+        if (!current()) return;
+        console.warn("STUDENT OFFER:", error);
+        scheduleStudentRetry(studentId, 1500);
+    }
 }
 
-
-// =====================================================
-// CLEAR CONNECTION TIMEOUT
-// =====================================================
+// A transport or ontrack event alone must never cancel this deadline.
+function startConnectTimeout(studentId, peer) {
+    clearConnectTimeout(studentId);
+    const timer = setTimeout(() => {
+        if (studentPeers.get(studentId) !== peer || peer.screenHasFrame) return;
+        setStudentStatus(studentId, "🟡 Chưa nhận được hình • Đang thử lại", false);
+        scheduleStudentRetry(studentId, 1000);
+    }, CONNECT_TIMEOUT);
+    studentConnectTimeouts.set(studentId, timer);
+}
 
 function clearConnectTimeout(
     studentId
@@ -1138,32 +548,9 @@ function scheduleStudentRetry(
         ) || 0;
 
 
-    // =============================================
-    // QUÁ SỐ LẦN RETRY
-    // =============================================
-
-    if (
-        current >=
-        MAX_RETRIES
-    ) {
-
-        console.error(
-            "MAX RETRIES:",
-            studentId
-        );
-
-
-        setStudentStatus(
-            studentId,
-            "🔴 Không nhận được hình",
-            false
-        );
-
-
-        return;
-
-    }
-
+    // Keep trying slowly while the student is still sharing; never get stuck
+    // permanently after three unsuccessful attempts. Jitter avoids a class-wide burst.
+    if (current >= MAX_RETRIES) delay = 20000 + Math.floor(Math.random() * 5000);
 
     const next =
         current + 1;
@@ -1179,8 +566,7 @@ function scheduleStudentRetry(
         studentId,
         "🟡 Kết nối lại " +
             next +
-            "/" +
-            MAX_RETRIES,
+            " • Đang khôi phục",
         false
     );
 
@@ -1415,227 +801,67 @@ shareTeacherButton.addEventListener(
 // SEND TEACHER SCREEN TO STUDENT
 // =====================================================
 
-async function sendTeacherScreen(
-    studentId
-) {
-
-    if (
-        !teacherStream
-    ) {
-
-        return;
-
-    }
-
-
-    if (
-        !studentNames.has(
-            studentId
-        )
-    ) {
-
-        return;
-
-    }
-
-
-    // =============================================
-    // CLOSE PEER CŨ
-    // =============================================
-
-    closeTeacherPeer(
-        studentId
-    );
-
-
-    pendingTeacherIce.set(
-        studentId,
-        []
-    );
-
-
-    // =============================================
-    // CREATE PEER
-    // =============================================
-
-    const peer =
-        new RTCPeerConnection(
-            rtcConfig
-        );
-
-
-    teacherPeers.set(
-        studentId,
-        peer
-    );
-
-
-    // =============================================
-    // ADD TRACK
-    // =============================================
-
-    teacherStream
-        .getTracks()
-        .forEach(
-            track => {
-
-                peer.addTrack(
-                    track,
-                    teacherStream
-                );
-
-            }
-        );
-
-
-    // =============================================
-    // LOCAL ICE
-    // =============================================
-
-    peer.onicecandidate =
-        event => {
-
-            if (
-                !event.candidate
-            ) {
-
-                return;
-
-            }
-
-
-            console.log(
-                "GV SHARE ICE:",
-                studentId,
-                event.candidate.type,
-                event.candidate.protocol,
-                event.candidate.address
-            );
-
-
-            if (
-                event.candidate.type ===
-                "relay"
-            ) {
-
-                console.log(
-                    "✅ GV SHARE TURN RELAY:",
-                    studentId,
-                    event.candidate.address
-                );
-
-            }
-
-
-            socket.emit(
-                "webrtc-ice",
-                {
-
-                    target:
-                        studentId,
-
-                    type:
-                        "teacher-screen",
-
-                    candidate:
-                        event.candidate
-
-                }
-            );
-
-        };
-
-
-    // =============================================
-    // CONNECTION STATE
-    // =============================================
-
-    peer.onconnectionstatechange =
-        () => {
-
-            if (
-                teacherPeers.get(
-                    studentId
-                ) !== peer
-            ) {
-
-                return;
-
-            }
-
-
-            console.log(
-                "Teacher -> student:",
-                studentId,
-                peer.connectionState
-            );
-
-        };
-
-
-    // =============================================
-    // CREATE OFFER
-    // =============================================
-
-    try {
-
-        const offer =
-            await peer
-                .createOffer();
-
-
-        if (
-            teacherPeers.get(
-                studentId
-            ) !== peer
-        ) {
-
-            return;
-
+async function sendTeacherScreen(studentId, isRetry = false, attempt = 0) {
+    if (!socket.connected || !teacherStream?.active || !studentNames.has(studentId)) return;
+    const existing = teacherPeers.get(studentId);
+    if (!isRetry && existing && !["failed", "closed"].includes(existing.connectionState)) return;
+    closeTeacherPeer(studentId);
+    pendingTeacherIce.set(studentId, []);
+    const peer = new RTCPeerConnection(rtcConfig);
+    peer.negotiationId = FPTBNClassroomRTC.negotiationId();
+    peer.recoveryAttempt = attempt;
+    teacherPeers.set(studentId, peer);
+    const current = () => teacherPeers.get(studentId) === peer;
+    teacherStream.getTracks().forEach(track => peer.addTrack(track, teacherStream));
+    peer.onicecandidate = event => {
+        if (current() && event.candidate && socket.connected) {
+            socket.emit("webrtc-ice", {target: studentId, type: "teacher-screen",
+                negotiationId: peer.negotiationId, candidate: event.candidate});
         }
-
-
-        await peer
-            .setLocalDescription(
-                offer
-            );
-
-
-        socket.emit(
-            "webrtc-offer",
-            {
-
-                target:
-                    studentId,
-
-                type:
-                    "teacher-screen",
-
-                sdp:
-                    peer.localDescription
-
-            }
-        );
-
-
-        console.log(
-            "TEACHER SCREEN OFFER SENT:",
-            studentId
-        );
-
-
+    };
+    peer.onconnectionstatechange = () => {
+        if (!current()) return;
+        if (peer.connectionState === "connected") {
+            clearTimeout(peer.connectTimer);
+            clearTimeout(peer.retryTimer);
+            peer.retryTimer = null;
+        } else if (peer.connectionState === "disconnected") {
+            scheduleTeacherRetry(studentId, peer, 8000);
+        } else if (peer.connectionState === "failed") {
+            scheduleTeacherRetry(studentId, peer, 1000);
+        }
+    };
+    try {
+        const offer = await peer.createOffer();
+        if (!current()) return;
+        await peer.setLocalDescription(offer);
+        if (!current() || !socket.connected) return;
+        socket.emit("webrtc-offer", {target: studentId, type: "teacher-screen",
+            negotiationId: peer.negotiationId, sdp: peer.localDescription});
+        peer.connectTimer = setTimeout(() => {
+            if (current() && peer.connectionState !== "connected") scheduleTeacherRetry(studentId, peer, 1000);
+        }, CONNECT_TIMEOUT);
     } catch (error) {
-
-        console.error(
-            "Teacher screen offer error:",
-            studentId,
-            error
-        );
-
+        if (current()) scheduleTeacherRetry(studentId, peer, 1500);
+        console.warn("TEACHER OFFER:", error);
     }
-
 }
 
+function scheduleTeacherRetry(studentId, peer, delay = 1000) {
+    if (teacherPeers.get(studentId) !== peer || peer.retryTimer || !teacherStream?.active || !socket.connected) return;
+    clearTimeout(peer.connectTimer);
+    if (peer.recoveryAttempt >= MAX_RETRIES) delay = 20000 + Math.floor(Math.random() * 5000);
+    peer.retryTimer = setTimeout(() => {
+        peer.retryTimer = null;
+        if (teacherPeers.get(studentId) === peer) sendTeacherScreen(studentId, true, peer.recoveryAttempt + 1);
+    }, delay);
+}
+
+socket.on("webrtc-retry", data => {
+    if (data?.type !== "teacher-screen") return;
+    const peer = teacherPeers.get(data.from);
+    if (peer && FPTBNClassroomRTC.matches(peer, data)) scheduleTeacherRetry(data.from, peer);
+});
 
 // =====================================================
 // NHẬN ANSWER
@@ -1710,6 +936,8 @@ socket.on(
         }
 
 
+        if (!FPTBNClassroomRTC.matches(peer, data) || peer.signalingState !== "have-local-offer") return;
+
         try {
 
             // =========================================
@@ -1733,6 +961,8 @@ socket.on(
             // FLUSH ICE QUEUE
             // =========================================
 
+            const peers = data.type === "student-screen" ? studentPeers : teacherPeers;
+            if (peers.get(data.from) !== peer) return;
             const candidates =
                 queueMap.get(
                     data.from
@@ -1747,10 +977,12 @@ socket.on(
             );
 
 
+            queueMap.set(data.from, []);
             for (
                 const candidate
                 of candidates
             ) {
+                if (peers.get(data.from) !== peer) return;
 
                 try {
 
@@ -1771,12 +1003,6 @@ socket.on(
                 }
 
             }
-
-
-            queueMap.set(
-                data.from,
-                []
-            );
 
 
         } catch (error) {
@@ -1861,9 +1087,7 @@ socket.on(
         }
 
 
-        if (
-            !queueMap
-        ) {
+        if (!queueMap || (peer && !FPTBNClassroomRTC.matches(peer, data))) {
 
             return;
 
@@ -2010,6 +1234,9 @@ function stopTeacherShare() {
 
             try {
 
+                peer.screenWatch?.stop();
+                if (peer.connectTimer) clearTimeout(peer.connectTimer);
+                if (peer.retryTimer) clearTimeout(peer.retryTimer);
                 peer.close();
 
             } catch (_) {}
@@ -2334,13 +1561,9 @@ function createStudentBox(
             );
 
 
-            setStudentStatus(
-                id,
-                willExpand
-                    ? "🔎 Focus • HD"
-                    : "🟢 Đang xem • 3 FPS",
-                true
-            );
+            if (studentPeers.get(id)?.screenHasFrame) {
+                setStudentStatus(id, willExpand ? "🔎 Focus • HD" : "🟢 Đang xem", true);
+            }
 
         }
     );
@@ -2547,6 +1770,9 @@ function closeStudentPeer(
             null;
 
 
+        peer.screenWatch?.stop();
+        if (peer.connectTimer) clearTimeout(peer.connectTimer);
+        if (peer.retryTimer) clearTimeout(peer.retryTimer);
         peer.close();
 
 
@@ -2600,6 +1826,9 @@ function closeTeacherPeer(
             null;
 
 
+        peer.screenWatch?.stop();
+        if (peer.connectTimer) clearTimeout(peer.connectTimer);
+        if (peer.retryTimer) clearTimeout(peer.retryTimer);
         peer.close();
 
 
@@ -2959,6 +2188,9 @@ endClassButton.addEventListener(
 
                 try {
 
+                    peer.screenWatch?.stop();
+                    if (peer.connectTimer) clearTimeout(peer.connectTimer);
+                    if (peer.retryTimer) clearTimeout(peer.retryTimer);
                     peer.close();
 
                 } catch (_) {}
@@ -2976,6 +2208,9 @@ endClassButton.addEventListener(
 
                 try {
 
+                    peer.screenWatch?.stop();
+                    if (peer.connectTimer) clearTimeout(peer.connectTimer);
+                    if (peer.retryTimer) clearTimeout(peer.retryTimer);
                     peer.close();
 
                 } catch (_) {}
@@ -3087,6 +2322,9 @@ window.addEventListener(
 
                 try {
 
+                    peer.screenWatch?.stop();
+                    if (peer.connectTimer) clearTimeout(peer.connectTimer);
+                    if (peer.retryTimer) clearTimeout(peer.retryTimer);
                     peer.close();
 
                 } catch (_) {}
@@ -3104,6 +2342,9 @@ window.addEventListener(
 
                 try {
 
+                    peer.screenWatch?.stop();
+                    if (peer.connectTimer) clearTimeout(peer.connectTimer);
+                    if (peer.retryTimer) clearTimeout(peer.retryTimer);
                     peer.close();
 
                 } catch (_) {}
@@ -3128,7 +2369,7 @@ document.addEventListener("keydown", event => {
                 target: studentId,
                 mode: "grid"
             });
-            setStudentStatus(studentId, "Đang chia sẻ");
+            if (studentPeers.get(studentId)?.screenHasFrame) setStudentStatus(studentId, "🟢 Đang xem", true);
         }
     });
     event.preventDefault();

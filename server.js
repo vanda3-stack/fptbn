@@ -5844,6 +5844,7 @@ io.on(
 
                         type:
                             data.type,
+                        negotiationId: typeof data.negotiationId === "string" ? data.negotiationId.slice(0, 80) : undefined,
 
                         sdp:
                             data.sdp
@@ -5889,6 +5890,7 @@ io.on(
 
                         type:
                             data.type,
+                        negotiationId: typeof data.negotiationId === "string" ? data.negotiationId.slice(0, 80) : undefined,
 
                         sdp:
                             data.sdp
@@ -5935,6 +5937,7 @@ io.on(
 
                         type:
                             data.type,
+                        negotiationId: typeof data.negotiationId === "string" ? data.negotiationId.slice(0, 80) : undefined,
 
                         candidate:
                             data.candidate
@@ -5944,6 +5947,15 @@ io.on(
             }
         );
 
+
+        // A student can request recovery of the teacher's video only within its class.
+        socket.on("webrtc-retry", data => {
+            if (socket.data.role !== "student" || data?.type !== "teacher-screen") return;
+            const targetSocket = io.sockets.sockets.get(data.target);
+            if (!canSignalTarget(targetSocket) || targetSocket.data.role !== "teacher") return;
+            targetSocket.emit("webrtc-retry", {from: socket.id, type: "teacher-screen",
+                negotiationId: typeof data.negotiationId === "string" ? data.negotiationId.slice(0, 80) : undefined});
+        });
 
         // =============================================
         // TEACHER REQUESTS STUDENT STREAM QUALITY

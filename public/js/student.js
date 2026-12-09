@@ -1,4 +1,5 @@
 const socket = io({
+    tryAllTransports: true,
     transports: [
         "websocket",
         "polling"
@@ -1171,812 +1172,169 @@ socket.on(
 // HS -> GV
 // =====================================================
 
-async function answerStudentScreen(
-    data
-) {
-
-    if (!screenStream) {
-
-        console.warn(
-            "No student screen stream"
-        );
-
-        return;
-
-    }
-
-
-    // EXAM: answer each teacher independently; never replace another proctor's stream.
-    if (window.FPTBN_EXAM_MODE === true) {
-        await answerExamStudentScreen(data);
-        return;
-    }
-
-    // =============================================
-    // ĐÓNG PEER CŨ
-    // =============================================
-
-    closeStudentPeer();
-
-
-    pendingIce[
-        "student-screen"
-    ] = [];
-
-
-    // =============================================
-    // TẠO PEER
-    // =============================================
-
-    studentPeer =
-        new RTCPeerConnection(
-            rtcConfig
-        );
-
-
-    // =============================================
-    // ADD MÀN HÌNH HS
-    // =============================================
-
-    screenStream
-        .getTracks()
-        .forEach(
-            track => {
-
-                studentPeer.addTrack(
-                    track,
-                    screenStream
-                );
-
-            }
-        );
-
-
-    // =============================================
-    // ICE CANDIDATE HS
-    // =============================================
-
-    studentPeer.onicecandidate =
-        event => {
-
-            if (!event.candidate) {
-
-                console.log(
-                    "HS ICE GATHERING COMPLETE"
-                );
-
-                return;
-
-            }
-
-
-            console.log(
-                "HS ICE:",
-                event.candidate.type,
-                event.candidate.protocol,
-                event.candidate.address
-            );
-
-
-            socket.emit(
-                "webrtc-ice",
-                {
-
-                    target:
-                        data.from,
-
-                    type:
-                        "student-screen",
-
-                    candidate:
-                        event.candidate
-
-                }
-            );
-
-        };
-
-
-    // =============================================
-    // ICE STATE
-    // =============================================
-
-    studentPeer
-        .oniceconnectionstatechange =
-        () => {
-
-            if (!studentPeer) {
-
-                return;
-
-            }
-
-
-            console.log(
-                "HS -> GV ICE:",
-                studentPeer
-                    .iceConnectionState
-            );
-
-        };
-
-
-    // =============================================
-    // CONNECTION STATE
-    // =============================================
-
-    studentPeer
-        .onconnectionstatechange =
-        () => {
-
-            if (!studentPeer) {
-
-                return;
-
-            }
-
-
-            const state =
-                studentPeer
-                    .connectionState;
-
-
-            console.log(
-                "HS -> GV:",
-                state
-            );
-
-
-            if (
-                state ===
-                "connected"
-            ) {
-
-                studentStatus.textContent =
-                    classroomViewOnly ? "🟢 Đã vào lớp · Chưa chia sẻ màn hình" : "🟢 GV đang nhận màn hình";
-
-            }
-
-
-            else if (
-                state ===
-                "connecting"
-            ) {
-
-                studentStatus.textContent =
-                    "🟡 Đang gửi màn hình tới GV...";
-
-            }
-
-
-            else if (
-                state ===
-                "disconnected"
-            ) {
-
-                studentStatus.textContent =
-                    "🟡 Kết nối không ổn định...";
-
-            }
-
-
-            else if (
-                state ===
-                "failed"
-            ) {
-
-                studentStatus.textContent =
-                    "🟡 GV đang thử kết nối lại...";
-
-            }
-
-        };
-
-
-    // =============================================
-    // SET OFFER
-    // =============================================
-
-    try {
-
-        await studentPeer
-            .setRemoteDescription(
-                data.sdp
-            );
-
-
-        // =========================================
-        // ADD ICE ĐẾN SỚM
-        // =========================================
-
-        await flushPendingIce(
-            "student-screen",
-            studentPeer
-        );
-
-
-        // =========================================
-        // CREATE ANSWER
-        // =========================================
-
-        const answer =
-            await studentPeer
-                .createAnswer();
-
-
-        await studentPeer
-            .setLocalDescription(
-                answer
-            );
-
-
-        // =========================================
-        // SEND ANSWER
-        // =========================================
-
-        socket.emit(
-            "webrtc-answer",
-            {
-
-                target:
-                    data.from,
-
-                type:
-                    "student-screen",
-
-                sdp:
-                    studentPeer
-                        .localDescription
-
-            }
-        );
-
-
-        console.log(
-            "STUDENT ANSWER SENT:",
-            data.from
-        );
-
-
-    } catch (error) {
-
-        console.error(
-            "Student WebRTC error:",
-            error
-        );
-
-    }
-
+async function answerStudentScreen(data) {
+    if (!screenStream?.active) return;
+    if (window.FPTBN_EXAM_MODE === true) return answerExamStudentScreen(data);
+    return answerClassroomScreen(data, false);
 }
 
+async function answerTeacherScreen(data) {
+    return answerClassroomScreen(data, true);
+}
 
-// EXAM ONLY: separate peer and ICE queue for every teacher socket.
-async function answerExamStudentScreen(data) {
-    const teacherId = String(data.from || "");
-    if (!teacherId || !screenStream) return;
-    const previous = examStudentPeers.get(teacherId);
-    if (previous) { try { previous.close(); } catch (_) {} }
+// Each async negotiation owns a local peer. An older offer must not finish an
+// answer on the replacement peer after a teacher reconnects/retries.
+async function answerClassroomScreen(data, receiving) {
+    const type = receiving ? "teacher-screen" : "student-screen";
+    const existing = receiving ? teacherPeer : studentPeer;
+    if (existing && data.negotiationId && existing.negotiationId === data.negotiationId) return;
+    if (receiving) closeTeacherPeer(); else closeStudentPeer();
     const peer = new RTCPeerConnection(rtcConfig);
-    examStudentPeers.set(teacherId, peer);
-    for (const track of screenStream.getTracks()) peer.addTrack(track, screenStream);
+    peer.negotiationId = data.negotiationId;
+    if (receiving) teacherPeer = peer; else studentPeer = peer;
+    const current = () => (receiving ? teacherPeer : studentPeer) === peer;
+    // Preserve ICE that arrived before this offer, discard previous attempts.
+    pendingIce[type] = pendingIce[type].filter(item => FPTBNClassroomRTC.matches(peer, item));
+    if (!receiving) screenStream.getTracks().forEach(track => peer.addTrack(track, screenStream));
     peer.onicecandidate = event => {
-        if (event.candidate && examStudentPeers.get(teacherId) === peer) {
-            socket.emit("webrtc-ice", {target: teacherId, type: "student-screen", candidate: event.candidate});
+        if (current() && event.candidate && socket.connected) {
+            socket.emit("webrtc-ice", {target: data.from, type,
+                negotiationId: peer.negotiationId, candidate: event.candidate});
         }
     };
+    const requestRecovery = () => {
+        if (current() && socket.connected) socket.emit("webrtc-retry", {
+            target: data.from, type, negotiationId: peer.negotiationId
+        });
+    };
+    if (receiving) {
+        waitingTeacher.textContent = "Đang kết nối màn hình giáo viên…";
+        waitingTeacher.style.display = "block";
+        peer.screenWatch = FPTBNClassroomRTC.watchVideo(peer, null, {
+            isCurrent: current,
+            onFrame: () => { waitingTeacher.style.display = "none"; },
+            onTimeout: requestRecovery
+        });
+        peer.ontrack = event => {
+            if (!current()) return;
+            teacherVideo.srcObject = event.streams?.[0] || new MediaStream([event.track]);
+            window.dispatchEvent(new Event("teacher-screen-changed"));
+            teacherVideo.play().catch(error => console.warn("TEACHER VIDEO PLAY:", error));
+            peer.screenWatch?.stop();
+            peer.screenWatch = FPTBNClassroomRTC.watchVideo(peer, teacherVideo, {
+                isCurrent: current,
+                onFrame: () => { waitingTeacher.style.display = "none"; },
+                onTimeout: requestRecovery
+            });
+        };
+    }
     peer.onconnectionstatechange = () => {
-        if (examStudentPeers.get(teacherId) !== peer) return;
-        if (peer.connectionState === "connected") studentStatus.textContent = "🟢 Đang chia sẻ màn hình cho giáo viên giám sát";
-        if (peer.connectionState === "failed" || peer.connectionState === "closed") {
-            examStudentPeers.delete(teacherId);
-            try { peer.close(); } catch (_) {}
+        if (!current()) return;
+        const state = peer.connectionState;
+        if (receiving) {
+            if (state === "disconnected" || state === "failed") {
+                waitingTeacher.textContent = "Mất hình giáo viên • Đang khôi phục kết nối…";
+                waitingTeacher.style.display = "block";
+                peer.screenWatch?.wait();
+                if (state === "failed") requestRecovery();
+            }
+        } else {
+            if (state === "connected") studentStatus.textContent = "🟢 Đã kết nối màn hình với GV";
+            else if (state === "connecting") studentStatus.textContent = "🟡 Đang gửi màn hình tới GV…";
+            else if (state === "disconnected" || state === "failed") studentStatus.textContent = "🟡 Mạng gián đoạn • Đang khôi phục kết nối…";
         }
     };
     try {
         await peer.setRemoteDescription(data.sdp);
+        if (!current()) return;
+        await flushPendingIce(type, peer);
+        if (!current()) return;
+        const answer = await peer.createAnswer();
+        if (!current()) return;
+        await peer.setLocalDescription(answer);
+        if (!current() || !socket.connected) return;
+        socket.emit("webrtc-answer", {target: data.from, type,
+            negotiationId: peer.negotiationId, sdp: peer.localDescription});
+    } catch (error) {
+        if (current()) console.warn("CLASSROOM ANSWER:", type, error);
+    }
+}
+
+// Every EXAM proctor retains an independent peer and early-ICE queue.
+async function answerExamStudentScreen(data) {
+    const teacherId = String(data.from || "");
+    if (!teacherId || !screenStream?.active) return;
+    const previous = examStudentPeers.get(teacherId);
+    if (previous && data.negotiationId && previous.negotiationId === data.negotiationId) return;
+    if (previous) { try { previous.close(); } catch (_) {} }
+    const peer = new RTCPeerConnection(rtcConfig);
+    peer.negotiationId = data.negotiationId;
+    examStudentPeers.set(teacherId, peer);
+    const current = () => examStudentPeers.get(teacherId) === peer;
+    for (const track of screenStream.getTracks()) peer.addTrack(track, screenStream);
+    peer.onicecandidate = event => {
+        if (event.candidate && current() && socket.connected) {
+            socket.emit("webrtc-ice", {target: teacherId, type: "student-screen",
+                negotiationId: peer.negotiationId, candidate: event.candidate});
+        }
+    };
+    peer.onconnectionstatechange = () => {
+        if (!current()) return;
+        if (peer.connectionState === "connected") studentStatus.textContent = "🟢 Đang chia sẻ màn hình cho giáo viên giám sát";
+    };
+    try {
+        await peer.setRemoteDescription(data.sdp);
+        if (!current()) return;
         const queue = examPendingIce.get(teacherId) || [];
         examPendingIce.delete(teacherId);
-        for (const candidate of queue) {
-            try { await peer.addIceCandidate(candidate); } catch (err) { console.warn("EXAM ICE:", err); }
+        for (const item of queue) {
+            if (!current()) return;
+            if (FPTBNClassroomRTC.matches(peer, item)) {
+                try { await peer.addIceCandidate(item.candidate); } catch (error) { console.warn("EXAM ICE:", error); }
+            }
         }
         const answer = await peer.createAnswer();
+        if (!current()) return;
         await peer.setLocalDescription(answer);
-        if (examStudentPeers.get(teacherId) === peer) {
-            socket.emit("webrtc-answer", {target: teacherId, type: "student-screen", sdp: peer.localDescription});
+        if (current() && socket.connected) {
+            socket.emit("webrtc-answer", {target: teacherId, type: "student-screen",
+                negotiationId: peer.negotiationId, sdp: peer.localDescription});
         }
-    } catch (err) {
-        console.error("EXAM student screen error:", err);
-        if (examStudentPeers.get(teacherId) === peer) examStudentPeers.delete(teacherId);
+    } catch (error) {
+        if (!current()) return;
+        console.warn("EXAM ANSWER:", error);
+        examStudentPeers.delete(teacherId);
         try { peer.close(); } catch (_) {}
     }
 }
 
-// =====================================================
-// GV -> HS
-// =====================================================
-
-async function answerTeacherScreen(
-    data
-) {
-
-    console.log(
-        "Receiving teacher screen..."
-    );
-
-
-    // =============================================
-    // ĐÓNG PEER CŨ
-    // =============================================
-
-    closeTeacherPeer();
-
-
-    pendingIce[
-        "teacher-screen"
-    ] = [];
-
-
-    // =============================================
-    // TẠO PEER
-    // =============================================
-
-    teacherPeer =
-        new RTCPeerConnection(
-            rtcConfig
-        );
-
-
-    // =============================================
-    // NHẬN VIDEO GV
-    // =============================================
-
-    teacherPeer.ontrack =
-        event => {
-
-            console.log(
-                "TEACHER VIDEO RECEIVED"
-            );
-
-
-            if (
-                !event.streams ||
-                !event.streams[0]
-            ) {
-
-                return;
-
-            }
-
-
-            teacherVideo.srcObject =
-                event.streams[0];
-        window.dispatchEvent(new Event("teacher-screen-changed"));
-
-
-            waitingTeacher.style.display =
-                "none";
-
-
-            teacherVideo
-                .play()
-                .catch(
-                    error => {
-
-                        console.log(
-                            "Teacher video play error:",
-                            error
-                        );
-
-                    }
-                );
-
-        };
-
-
-    // =============================================
-    // ICE CANDIDATE
-    // =============================================
-
-    teacherPeer.onicecandidate =
-        event => {
-
-            if (!event.candidate) {
-
-                console.log(
-                    "GV -> HS ICE GATHERING COMPLETE"
-                );
-
-                return;
-
-            }
-
-
-            console.log(
-                "STUDENT SIDE ICE FOR TEACHER:",
-                event.candidate.type,
-                event.candidate.protocol,
-                event.candidate.address
-            );
-
-
-            socket.emit(
-                "webrtc-ice",
-                {
-
-                    target:
-                        data.from,
-
-                    type:
-                        "teacher-screen",
-
-                    candidate:
-                        event.candidate
-
-                }
-            );
-
-        };
-
-
-    // =============================================
-    // ICE STATE
-    // =============================================
-
-    teacherPeer
-        .oniceconnectionstatechange =
-        () => {
-
-            if (!teacherPeer) {
-
-                return;
-
-            }
-
-
-            console.log(
-                "GV -> HS ICE:",
-                teacherPeer
-                    .iceConnectionState
-            );
-
-        };
-
-
-    // =============================================
-    // CONNECTION STATE
-    // =============================================
-
-    teacherPeer
-        .onconnectionstatechange =
-        () => {
-
-            if (!teacherPeer) {
-
-                return;
-
-            }
-
-
-            const state =
-                teacherPeer
-                    .connectionState;
-
-
-            console.log(
-                "GV -> HS:",
-                state
-            );
-
-
-            if (
-                state ===
-                "connected"
-            ) {
-
-                waitingTeacher
-                    .style.display =
-                    "none";
-
-            }
-
-
-            else if (
-                state ===
-                "failed"
-            ) {
-
-                waitingTeacher.textContent =
-                    "🟡 Mất hình giáo viên - đang chờ kết nối lại...";
-
-
-                waitingTeacher
-                    .style.display =
-                    "block";
-
-            }
-
-        };
-
-
-    // =============================================
-    // SET OFFER
-    // =============================================
-
-    try {
-
-        await teacherPeer
-            .setRemoteDescription(
-                data.sdp
-            );
-
-
-        // =========================================
-        // ADD ICE ĐẾN SỚM
-        // =========================================
-
-        await flushPendingIce(
-            "teacher-screen",
-            teacherPeer
-        );
-
-
-        // =========================================
-        // CREATE ANSWER
-        // =========================================
-
-        const answer =
-            await teacherPeer
-                .createAnswer();
-
-
-        await teacherPeer
-            .setLocalDescription(
-                answer
-            );
-
-
-        // =========================================
-        // SEND ANSWER
-        // =========================================
-
-        socket.emit(
-            "webrtc-answer",
-            {
-
-                target:
-                    data.from,
-
-                type:
-                    "teacher-screen",
-
-                sdp:
-                    teacherPeer
-                        .localDescription
-
-            }
-        );
-
-
-        console.log(
-            "TEACHER SCREEN ANSWER SENT:",
-            data.from
-        );
-
-
-    } catch (error) {
-
-        console.error(
-            "Teacher WebRTC error:",
-            error
-        );
-
+socket.on("webrtc-ice", async data => {
+    if (!data?.candidate || !pendingIce[data.type]) return;
+    const exam = window.FPTBN_EXAM_MODE === true && data.type === "student-screen";
+    const peer = exam ? examStudentPeers.get(data.from) : data.type === "student-screen" ? studentPeer : teacherPeer;
+    if (!peer || !peer.remoteDescription || !FPTBNClassroomRTC.matches(peer, data)) {
+        // A new attempt's candidate can precede its offer while an old peer exists.
+        const queue = exam ? examPendingIce.get(data.from) || [] : pendingIce[data.type];
+        queue.push(data);
+        if (queue.length > 64) queue.shift();
+        if (exam) examPendingIce.set(data.from, queue);
+        return;
     }
+    try { await peer.addIceCandidate(data.candidate); }
+    catch (error) { console.warn("CLASSROOM ICE:", error); }
+});
 
+async function flushPendingIce(type, peer) {
+    if (!peer?.remoteDescription) return;
+    const queue = pendingIce[type] || [];
+    pendingIce[type] = [];
+    for (const item of queue) {
+        if (!FPTBNClassroomRTC.matches(peer, item)) continue;
+        try { await peer.addIceCandidate(item.candidate); }
+        catch (error) { console.warn("EARLY ICE:", error); }
+    }
 }
 
-
-// =====================================================
-// NHẬN ICE
-// =====================================================
-
-socket.on(
-    "webrtc-ice",
-    async data => {
-
-        if (
-            !data ||
-            !data.candidate
-        ) {
-
-            return;
-
-        }
-
-
-        if (window.FPTBN_EXAM_MODE === true && data.type === "student-screen") {
-            const teacherId = String(data.from || "");
-            if (!teacherId) return;
-            const peer = examStudentPeers.get(teacherId);
-            if (!peer || !peer.remoteDescription) {
-                const queue = examPendingIce.get(teacherId) || [];
-                queue.push(data.candidate);
-                examPendingIce.set(teacherId, queue);
-            } else {
-                try { await peer.addIceCandidate(data.candidate); }
-                catch (err) { console.warn("EXAM ICE:", err); }
-            }
-            return;
-        }
-
-        let peer =
-            null;
-
-
-        if (
-            data.type ===
-            "student-screen"
-        ) {
-
-            peer =
-                studentPeer;
-
-        }
-
-
-        else if (
-            data.type ===
-            "teacher-screen"
-        ) {
-
-            peer =
-                teacherPeer;
-
-        }
-
-
-        if (
-            !pendingIce[
-                data.type
-            ]
-        ) {
-
-            return;
-
-        }
-
-
-        // =============================================
-        // REMOTE DESCRIPTION CHƯA CÓ
-        // -> ĐƯA VÀO QUEUE
-        // =============================================
-
-        if (
-            !peer ||
-            !peer.remoteDescription
-        ) {
-
-            pendingIce[
-                data.type
-            ].push(
-                data.candidate
-            );
-
-
-            console.log(
-                "QUEUE",
-                data.type.toUpperCase(),
-                "ICE:",
-                pendingIce[
-                    data.type
-                ].length
-            );
-
-
-            return;
-
-        }
-
-
-        // =============================================
-        // ADD ICE
-        // =============================================
-
-        try {
-
-            await peer
-                .addIceCandidate(
-                    data.candidate
-                );
-
-
-        } catch (error) {
-
-            console.error(
-                "ICE ERROR:",
-                data.type,
-                error
-            );
-
-        }
-
-    }
-);
-
-
-// =====================================================
-// FLUSH PENDING ICE
-// =====================================================
-
-async function flushPendingIce(
-    type,
-    peer
-) {
-
-    if (
-        !peer ||
-        !peer.remoteDescription
-    ) {
-
-        return;
-
-    }
-
-
-    const queue =
-        pendingIce[
-            type
-        ] || [];
-
-
-    if (
-        queue.length ===
-        0
-    ) {
-
-        return;
-
-    }
-
-
-    console.log(
-        "FLUSH",
-        type.toUpperCase(),
-        "ICE:",
-        queue.length
-    );
-
-
-    pendingIce[
-        type
-    ] = [];
-
-
-    for (
-        const candidate
-        of queue
-    ) {
-
-        try {
-
-            await peer
-                .addIceCandidate(
-                    candidate
-                );
-
-
-        } catch (error) {
-
-            console.warn(
-                "QUEUED ICE ERROR:",
-                type,
-                error
-            );
-
-        }
-
-    }
-
-}
 
 
 // =====================================================
@@ -2510,6 +1868,7 @@ function closeTeacherPeer() {
             null;
 
 
+        teacherPeer.screenWatch?.stop();
         teacherPeer.close();
 
 
