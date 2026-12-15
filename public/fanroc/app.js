@@ -31,7 +31,6 @@ document.querySelectorAll('.download-link').forEach(a=>a.addEventListener('click
 const menu=$('#menu-toggle');menu.addEventListener('click',()=>{let expanded=menu.getAttribute('aria-expanded')==='true';menu.setAttribute('aria-expanded',String(!expanded));$('#main-nav').classList.toggle('is-open',!expanded)});
 $('#main-nav').querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{menu.setAttribute('aria-expanded','false');$('#main-nav').classList.remove('is-open')}));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.getAttribute('aria-expanded')==='true'){menu.setAttribute('aria-expanded','false');$('#main-nav').classList.remove('is-open');menu.focus()}});
-$('#share-site').addEventListener('click',async()=>{const url=location.origin+location.pathname;try{await navigator.clipboard.writeText(url);toast('Đã sao chép liên kết. Bạn có thể gửi cho thầy cô và các đội thi.')}catch{toast('Sao chép địa chỉ trên thanh địa chỉ của trình duyệt để chia sẻ website.')}});
 
 const errorSearch=$('#error-search'),errorItems=[...document.querySelectorAll('[data-error-group]')];
 let errorGroup='all';

@@ -74,7 +74,7 @@ test('FANROC static route redirects /fanroc, serves assets and retains all local
       const d=dom.window.document;
       assert.equal(d.querySelector('link[rel=canonical]').href,'https://fptbnmonitor.online/fanroc');
       assert.equal(d.querySelector('.school-logo').alt,'FPT Schools');
-      const urls=new Set([...d.querySelectorAll('[src],link[href],a[href]')].map(n=>n.getAttribute('src')||n.getAttribute('href')).filter(u=>u&&!u.startsWith('#')&&!/^https?:/.test(u)));
+      const urls=new Set([...d.querySelectorAll('[src],link[href],a[href]')].map(n=>n.getAttribute('src')||n.getAttribute('href')).filter(u=>u&&!u.startsWith('#')&&!/^[a-z][a-z\d+.-]*:/i.test(u)));
       for(const url of urls){
         const r=await fetch(new URL(url,base+'/fanroc/'));
         assert.equal(r.status,200,url);
