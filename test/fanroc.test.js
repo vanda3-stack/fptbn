@@ -39,7 +39,7 @@ for(const [name,userAgent,platform,maxTouchPoints,expected,hint] of profiles){
         assert.equal(d.querySelector('[role=tab]').id,'tab-'+expected);
         assert.equal(d.querySelector('[role=tab][aria-selected=true]').id,'tab-'+expected);
         assert.equal(d.querySelector('#recommended-'+expected).hidden,false);
-        assert.match(d.querySelector('#quick-download').href,expected==='macos'?/universal\.dmg$/:/x64-setup\.exe$/);
+        assert.equal(d.querySelector('#quick-download').href,'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.4/'+(expected==='macos'?'TiFa_0.9.4_universal.dmg':'TiFa_0.9.4_x64-setup.exe'));
         // Keyboard navigation follows the reordered, visible tab sequence.
         d.querySelector('[role=tab]').dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
         assert.equal(d.querySelectorAll('[role=tab]')[1].getAttribute('aria-selected'),'true');
@@ -74,6 +74,9 @@ test('FANROC static route redirects /fanroc, serves assets and retains all local
       const d=dom.window.document;
       assert.equal(d.querySelector('link[rel=canonical]').href,'https://fptbnmonitor.online/fanroc');
       assert.equal(d.querySelector('.school-logo').alt,'FPT Schools');
+      const downloads=[...d.querySelectorAll('a[href*="/releases/download/"]')];
+      assert.equal(downloads.length,3);
+      for(const a of downloads) assert.match(a.href,/\/fanroc-v0\.9\.4\/TiFa_0\.9\.4_(x64-setup\.exe|x64_en-US\.msi|universal\.dmg)$/);
       const urls=new Set([...d.querySelectorAll('[src],link[href],a[href]')].map(n=>n.getAttribute('src')||n.getAttribute('href')).filter(u=>u&&!u.startsWith('#')&&!/^[a-z][a-z\d+.-]*:/i.test(u)));
       for(const url of urls){
         const r=await fetch(new URL(url,base+'/fanroc/'));

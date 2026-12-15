@@ -1,5 +1,5 @@
-const RELEASE='https://github.com/ThingEdu/thingbot-sim/releases/tag/fanroc-v0.9.0';
-const FILES={windows:'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.0/TiFa_0.9.0_x64-setup.exe',macos:'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.0/TiFa_0.9.0_universal.dmg'};
+const RELEASE='https://github.com/ThingEdu/thingbot-sim/releases/tag/fanroc-v0.9.4';
+const FILES={windows:'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.4/TiFa_0.9.4_x64-setup.exe',macos:'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.4/TiFa_0.9.4_universal.dmg'};
 const $=s=>document.querySelector(s);
 const tabs=[...document.querySelectorAll('[role="tab"]')];
 function setPlatform(platform,focus=false){
@@ -22,7 +22,7 @@ if(platform){
  tabs.splice(0,tabs.length,...document.querySelectorAll('[role="tab"]'));
  $('#quick-download').href=FILES[platform];$('#quick-download').classList.add('download-link');$('#quick-download').dataset.platform=platform==='windows'?'Windows':'macOS';
  $('#quick-download span').textContent=platform==='windows'?'Tải TiFa cho Windows':'Tải TiFa cho Mac';
- $('#os-hint').textContent=(platform==='windows'?'Windows 64 bit · .exe · 3,45 MB':'Mac Intel & Apple Silicon · .dmg · 9,42 MB')+' · v0.9.0';
+ $('#os-hint').textContent=(platform==='windows'?'Windows 64 bit · .exe · 4,07 MB':'Mac Intel & Apple Silicon · .dmg · 11,10 MB')+' · v0.9.4';
  $('#recommended-'+platform).hidden=false;$('#card-'+platform).classList.add('is-recommended');setPlatform(platform);
 }else if(mobile){$('#os-hint').textContent='Dùng máy tính Windows hoặc Mac để cài TiFa.';$('#mobile-notice').hidden=false;}
 let timer;
