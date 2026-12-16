@@ -5010,6 +5010,12 @@ const classroomPresence = require("./lib/classroom-presence")(students, (event, 
 const teachersByClass = new Map();
 // EXAM allows multiple independent teacher viewers; normal classes remain single-teacher.
 const examTeachers = new Set();
+const classroomUsageModule = require("./lib/classroom-usage");
+const classroomUsage = classroomUsageModule.createService({db, getRooms: () =>
+    classroomUsageModule.snapshot({students, teachersByClass, sockets:io.sockets.sockets})
+});
+classroomUsageModule.mountRoutes(app, {service:classroomUsage, admin:adminAuth});
+setInterval(() => classroomUsage.sample(), 15000).unref();
 const studentTabAccess = tabAccessModule.createController({
     file:path.join(__dirname,"data","student-tab-presets.json"),
     bypass:()=>classroomAccess.settings().revisionMode,
@@ -5215,6 +5221,10 @@ io.on(
                                 c.class_code,
                                 c.class_name,
                                 c.grade_level,
+                                c.school_year_id,
+                                (SELECT COUNT(DISTINCT se.student_id) FROM student_enrollments se
+                                 JOIN students rs ON rs.id=se.student_id AND rs.is_active=1
+                                 WHERE se.class_id=c.id) AS enrolled_students,
                                 sy.name AS school_year
                             FROM classes c
                             INNER JOIN school_years sy
@@ -5255,6 +5265,7 @@ io.on(
 
                     const selectedClass =
                         classRows[0];
+                    socket.data.usageClass = selectedClass;
 
                     const room =
                         getClassRoom(
@@ -5297,6 +5308,7 @@ io.on(
                         classCode,
                         socket.id
                     );
+                    classroomUsage.sample();
 
 
                     socket.emit(
@@ -5563,6 +5575,7 @@ io.on(
 
 
                     revisionModule.refreshFamilyAccess();
+                    classroomUsage.sample();
                     console.log(
                         "Student joined class:",
                         dbStudent.full_name,
@@ -6174,6 +6187,7 @@ io.on(
                 teachersByClass.delete(
                     classCode
                 );
+                classroomUsage.finish(classCode);
                 revisionModule.refreshFamilyAccess();
 
             }
@@ -6249,6 +6263,7 @@ io.on(
 
                 }
 
+                classroomUsage.sample();
             }
         );
 

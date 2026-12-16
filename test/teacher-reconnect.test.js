@@ -30,7 +30,7 @@ test('end-class is never queued during an outage; deliberate closure while onlin
 
 test('server teacher disconnect retains student records and emits only the offline notice',()=>{
  const students=new Map([['s',{studentId:1,classCode:'9A3',resumeToken:'secret'}]]),teachersByClass=new Map([['9A3','gv']]),events=[];
- let handler;const context={socket:{id:'gv',data:{role:'teacher',classCode:'9A3'},on:(n,fn)=>{handler=fn;},to:()=>({emit:n=>events.push(n)})},console:{log(){}},students,teachersByClass,examTeachers:new Set(),revisionModule:{refreshFamilyAccess(){}},normalizeClassCode:c=>c,getClassRoom:c=>'class:'+c,classroomPresence:{disconnect(){assert.fail('teacher loss must not remove a student');}}};
+ let handler;const context={classroomUsage:{sample(){}},socket:{id:'gv',data:{role:'teacher',classCode:'9A3'},on:(n,fn)=>{handler=fn;},to:()=>({emit:n=>events.push(n)})},console:{log(){}},students,teachersByClass,examTeachers:new Set(),revisionModule:{refreshFamilyAccess(){}},normalizeClassCode:c=>c,getClassRoom:c=>'class:'+c,classroomPresence:{disconnect(){assert.fail('teacher loss must not remove a student');}}};
  const start=server.indexOf('socket.on(',server.indexOf('// DISCONNECT',server.indexOf('// END CLASS')));
  const end=server.indexOf('\n    }\n);',start);
  vm.runInNewContext(server.slice(start,end),context);handler('ping timeout');
@@ -48,7 +48,7 @@ test('classroom presence broadcasts never disclose a resume credential to classm
 test('only the current teacher can deliberately end a class and revoke its retained student sessions',()=>{
  const students=new Map([['s',{classCode:'9A3',resumeToken:'secret'}],['other',{classCode:'9A2'}]]),teachersByClass=new Map([['9A3','current']]),events=[];
  let handler;const socket={id:'stale',data:{role:'teacher',classCode:'9A3'},on:(name,fn)=>{handler=fn;},to:()=>({emit:name=>events.push(name)})};
- const context={socket,students,teachersByClass,studentTabAccess:{close(){}},examTeachers:new Set(),normalizeClassCode:c=>c,getClassRoom:c=>c,console:{log(){}},resourceStore:{clear(){}},io:{to:()=>({emit(){}})},revisionModule:{refreshFamilyAccess(){}},classroomPresence:{remove:id=>students.delete(id)}};
+ const context={classroomUsage:{finish(){}},socket,students,teachersByClass,studentTabAccess:{close(){}},examTeachers:new Set(),normalizeClassCode:c=>c,getClassRoom:c=>c,console:{log(){}},resourceStore:{clear(){}},io:{to:()=>({emit(){}})},revisionModule:{refreshFamilyAccess(){}},classroomPresence:{remove:id=>students.delete(id)}};
  const start=server.indexOf('socket.on(',server.indexOf('// END CLASS'));
  vm.runInNewContext(server.slice(start,server.indexOf('// DISCONNECT',start)),context);
  handler();assert.equal(students.size,2);assert.equal(events.length,0);

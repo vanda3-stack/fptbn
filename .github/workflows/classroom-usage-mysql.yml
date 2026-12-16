@@ -1,0 +1,54 @@
+name: Classroom usage checks (no deployment)
+on:
+  push:
+    branches: [feature/outline-essay-grading]
+    paths: ['lib/classroom-usage.js', 'public/admin/**', 'test/classroom-usage*', 'test/fixtures/classroom-usage-report.js', 'scripts/classroom-usage-browser.py', 'server.js', '.github/workflows/classroom-usage-mysql.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test-only-usage
+          MYSQL_DATABASE: fptbn_usage_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptest-only-usage"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - run: npm ci
+      - name: Verify classroom history and aggregate SQL on disposable MySQL
+        env:
+          USAGE_TEST_DB_HOST: 127.0.0.1
+          USAGE_TEST_DB_PORT: '3306'
+          USAGE_TEST_DB_USER: root
+          USAGE_TEST_DB_PASSWORD: test-only-usage
+          USAGE_TEST_DB_NAME: fptbn_usage_test
+        run: node --test test/classroom-usage-mysql.test.js
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: npm ci
+      - run: pip install playwright==1.62.0 pypdf==6.21.4
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify admin report layout and printable PDF with synthetic data
+        run: python scripts/classroom-usage-browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: classroom-usage-browser
+          path: browser-test-output/

@@ -1717,6 +1717,7 @@ tbody tr:hover {
 </style>
 
 <link rel="stylesheet" href="/admin/admin-console.css?v=20261125-dark">
+<link rel="stylesheet" href="/admin/classroom-usage.css?v=20261216">
 </head>
 
 
@@ -2064,8 +2065,11 @@ tbody tr:hover {
 
             <section id="page-portal" class="page"><div class="page-header"><div><div class="admin-kicker">Cấu hình cổng học sinh</div><h2>Trang mặc định & quyền HS</h2><p>Quản lý theo khối 3–12. Trang mở đầu và quyền truy cập được lưu độc lập.</p></div></div><div id="adminDefaultTabsMount"></div></section>
             <section id="page-analytics" class="page"><div class="page-header"><div><div class="admin-kicker">Dữ liệu hoạt động</div><h2>Thống kê & báo cáo</h2><p>Theo dõi mức sử dụng, hoạt động học tập và xuất số liệu tổng hợp.</p></div></div>
+                <div id="classroomUsageMount"></div>
+                <details class="analytics-card"><summary>Hoạt động ôn tập, thi thử & trạng thái hệ thống</summary>
                 <form id="analyticsFilters" class="analytics-filters"><label>Từ ngày<input id="analyticsFrom" name="from" type="date" required></label><label>Đến ngày<input id="analyticsTo" name="to" type="date" required></label><label>Năm học<select id="analyticsYear" name="year"><option value="">Năm hiện tại</option></select></label><label>Khối<select id="analyticsGrade" name="grade"><option value="">Tất cả khối</option><option value="3">Khối 3</option><option value="4">Khối 4</option><option value="5">Khối 5</option><option value="6">Khối 6</option><option value="7">Khối 7</option><option value="8">Khối 8</option><option value="9">Khối 9</option><option value="10">Khối 10</option><option value="11">Khối 11</option><option value="12">Khối 12</option></select></label><button type="submit" class="btn btn-primary" id="analyticsLoad">Xem thống kê</button><button type="button" class="btn btn-light" id="analyticsExport" disabled>Xuất CSV báo cáo</button></form>
                 <p id="analyticsStatus" role="status" aria-live="polite"></p><div id="analyticsReport" hidden></div>
+                </details>
             </section>
             <!-- ==========================================
                  STUDENTS
@@ -8608,6 +8612,7 @@ async function importSchoolExcel() {
 <script src="/js/classroom-access-admin.js?v=20261125-post"></script>
 <script src="/admin/portal-settings.js?v=20261124"></script>
 <script src="/admin/analytics.js?v=20261124"></script>
+<script src="/admin/classroom-usage.js?v=20261216"></script>
 <script src="/admin/teacher-growth-access.js?v=20261130-integrated"></script>
 <script src="/admin/admin-shell.js?v=20261125-dark"></script>
 

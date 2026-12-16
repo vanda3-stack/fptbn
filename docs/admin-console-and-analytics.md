@@ -56,6 +56,21 @@ Kiểm thử DOM khởi chạy toàn bộ inline admin cũ cùng mã mới, ki�
 
 Truy vấn thống kê chưa được chạy trên CSDL VPS trong phiên sửa mã. Sau triển khai, admin đăng nhập lại, thử một khoảng ngắn và đối chiếu một lớp/đề thi với báo cáo GV trước khi dùng làm minh chứng cuộc thi.
 
+## Giáo viên và lịch sử từng buổi học (16/12/2026)
+
+Đầu mục **Thống kê & báo cáo** bổ sung báo cáo lớp học; báo cáo ôn tập/thi thử cũ vẫn nằm trong mục mở rộng bên dưới. Bộ lọc độc lập theo ngày Việt Nam, năm học, khối, lớp và GV. Chỉ số gồm GV đã mở lớp, HS khác nhau, buổi học, số lớp sử dụng, lượt HS tham gia, thời lượng ghi nhận, số HS cùng lúc cao nhất trong một lớp và HS trung bình/buổi. Bảng GV có số ngày mở buổi, số buổi/lớp/HS, thời lượng và lần mở gần nhất; bảng buổi có sĩ số đầu buổi, số HS đã tham gia, peak, thời gian và lý do kết thúc. Biểu đồ ngày và đoạn tóm tắt báo cáo luôn đi kèm phạm vi thực tế.
+
+- API chỉ đọc dành cho admin: `GET /api/admin/analytics/classrooms` và `/classrooms/export.csv`. Các tham số from/to/year/grade giống báo cáo cũ; thêm classId/teacherId và page. Không chấp nhận lớp ngoài năm/khối đã lọc. Chi tiết 50 buổi/trang; tổng hợp, bảng GV và CSV tính toàn bộ phạm vi. CSV xuất đủ mọi buổi đã lọc; In/Lưu PDF in các chỉ số, bảng GV và trang buổi đang xem, ẩn các mục admin khác.
+- Thu thập từ các sự kiện đã xác thực, thành công: GV mở lớp, HS vào lớp, kết thúc lớp và mất kết nối; chụp bổ sung mỗi 15 giây. Không thêm yêu cầu mạng hoặc thay đổi media/WebRTC trên máy HS/GV. Chỉ lớp hành chính; EXAM/CLB là phòng ghép, không gộp vào buổi của lớp hành chính. Ôn tại nhà và đăng nhập đơn thuần vẫn do báo cáo hoạt động cũ theo dõi.
+- Cùng GV/lớp/năm nối lại trong **dưới 120 giây** giữ nguyên buổi; kết thúc lớp, đổi GV hoặc đạt 120 giây tạo buổi mới. HS được khử trùng theo ID nội bộ trong từng buổi; peak chỉ tính socket connected đúng phòng. Tổng HS kỳ = distinct ID trên mọi buổi được chọn; lượt HS = tổng số HS khác nhau từng buổi. Không cộng các peak của các lớp thành peak toàn trường.
+- Buổi thuộc kỳ theo thời điểm bắt đầu; thời lượng là toàn buổi đến lúc tổng hợp. Chỉ tích lũy thời gian GV được ghi nhận kết nối, tối đa 30 giây cho một khoảng để không cộng treo tiến trình. Số ngày sử dụng là ngày có mở buổi, không đo thời gian HS tập trung hay chứng minh tác động học tập.
+- Ba bảng mới `fptbn_class_sessions`, `fptbn_class_members`, `fptbn_class_usage_meta` được tạo bổ sung khi ghi/đọc lần đầu (cần quyền CREATE/SELECT/INSERT/UPDATE). Không sửa kết quả học tập, danh sách xếp lớp hay xóa dữ liệu cũ. Chỉ lưu ID nội bộ, lớp/năm/khối, mốc thời gian và số đếm; không lưu màn hình, bài làm, tên/mã HS, token hay IP. Tên GV được nối từ bảng tài khoản khi admin đọc; CSV không xuất định danh HS.
+- Bộ ghi dành cho **một tiến trình Node** như cấu hình vPanel hiện tại. Ghi ngoài luồng xử lý realtime, gom trong khoảng một giây và commit phiên + thành viên cùng transaction. Ghi lỗi giữ dữ liệu chờ và thử lại khi có mẫu mới; không làm hỏng thao tác vào lớp. Đọc báo cáo chờ ghi xong rồi dùng một transaction REPEATABLE READ để các tổng và bảng khớp nhau. Lỗi nguồn trả 503, xóa kết quả cũ và khóa xuất/in; không biến lỗi thành số 0.
+- Restart chốt mọi buổi chưa kết thúc tại `last_seen_at_ms` đã lưu, lý do `server_restart`; không cộng thời gian máy chủ dừng. Thống kê không thể khôi phục buổi trước mốc metadata hoặc phần chưa ghi kịp lúc tắt máy. Ngày bắt đầu thu thập được hiển thị rõ và giữ qua các lần restart.
+- Kiểm thử: lifecycle/reconnect/đếm trùng/peak/rollback/khôi phục/bộ lọc/phân quyền HTTP, DOM/CSV/in/xóa phiên cũ; workflow `classroom-usage-mysql.yml` kiểm tra SQL thật trong MySQL 8 test biệt lập và Chromium desktop/tablet/mobile/PDF. Workflow chỉ kiểm thử, không có quyền/secret VPS, không deploy. Dữ liệu browser fixture hoàn toàn giả lập.
+
+Sau khi người dùng tự triển khai, thử một buổi ngắn: mở lớp với GV, cho hai HS vào, một HS tải lại trang, kết thúc lớp; đối chiếu admin có đúng một buổi, hai HS và peak hai. Thử CSV/PDF, rồi mở buổi khác và kiểm tra dữ liệu buổi trước còn nguyên. Không suy ra số liệu lịch sử trước mốc thu thập.
+
 
 ## Giao diện admin và tương thích máy chủ web
 

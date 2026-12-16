@@ -1,0 +1,34 @@
+.usage-workspace{margin-bottom:28px;min-width:0}
+.usage-workspace>.analytics-heading h3{font-size:20px}
+.usage-workspace>.analytics-heading p,.usage-evidence p{font-size:13px;line-height:1.9;color:#b0c6e1}
+.usage-evidence h3{color:#d7e8ff;font-size:15px;margin-bottom:10px}
+.usage-evidence strong{color:#edf5ff}.usage-evidence small{color:#91accb;line-height:1.8}
+#usageStatus{font-size:12px;line-height:1.8;padding:14px 0;color:#a7c3e4}
+.usage-pages{display:flex;gap:14px;align-items:center;justify-content:center;font-size:12px;color:#adc6e6}
+.usage-pages[hidden]{display:none}
+#usageFilters select{max-width:240px}
+@media(max-width:760px){#usageFilters label{min-width:calc(50% - 10px)}#usageFilters select{max-width:100%}}
+@media print{
+ @page{size:A4 landscape;margin:12mm}
+ body.printing-classroom-usage{background:white!important;color:#111!important}
+ .printing-classroom-usage .topbar,.printing-classroom-usage .sidebar,.printing-classroom-usage #loginPage,
+ .printing-classroom-usage .page-header,.printing-classroom-usage #page-analytics>details,
+ .printing-classroom-usage #usageFilters,.printing-classroom-usage #usageStatus,.printing-classroom-usage #usagePages,
+ .printing-classroom-usage #adminApp .page:not(#page-analytics){display:none!important}
+ .printing-classroom-usage .main{margin:0!important;width:100%!important}
+ .printing-classroom-usage .content{padding:0!important}
+ .printing-classroom-usage #usageReport{display:block!important}
+ .printing-classroom-usage #usageReport *{color:#111!important;background:white!important;border-color:#ccc!important;box-shadow:none!important}
+ .printing-classroom-usage .analytics-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .printing-classroom-usage .analytics-metric{break-inside:avoid;padding:10px}
+ .printing-classroom-usage .analytics-metric strong{font-size:22px}
+ .printing-classroom-usage .analytics-card{padding:10px;break-inside:auto;margin:12px 0}
+ .printing-classroom-usage .table-wrapper{overflow:visible!important;max-height:none!important}
+ .printing-classroom-usage th{position:static!important}
+ .printing-classroom-usage tr{break-inside:avoid}
+ .printing-classroom-usage table{width:100%!important;min-width:0!important}
+ .printing-classroom-usage td,.printing-classroom-usage th{font-size:9px!important;white-space:normal!important;padding:6px!important}
+ .printing-classroom-usage svg text{fill:#111!important}
+ .printing-classroom-usage .report-stamp{padding-top:0}
+ .printing-classroom-usage .report-stamp strong:before{content:'FPTBN MONITOR · ';}
+}
