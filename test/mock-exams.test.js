@@ -107,3 +107,11 @@ test('Half-point exam creation enforces five ideas per question and preserves te
   else{let data;await f.routes['POST /teacher/exams']({...req,body},{json:d=>data=d});assert(data.success);const insert=f.calls.find(([s])=>s.startsWith('INSERT INTO ot_exam_settings'));assert.equal(JSON.parse(insert[1][1]).mcq_points,5)}
  }
 });
+test('Mock exams count only written essays and keep action tables in revision practice',async()=>{
+ const c={questions:[{q:'Q',o:['A','B','C','D'],a:0}],essays:[{q:'Table',type:'classification',ideas:['Row']},{q:'Written',ideas:['Idea']}]};
+ const f=fixture(async()=>[[]],{id:'p',content:c});
+ await assert.rejects(()=>f.routes['POST /teacher/exams']({...req,body:{pack_id:'p',title:'Test',count:1,essay_count:2,minutes:30,mcq_points:5}},{json(){}}),/số câu/);
+ assert.equal(f.calls.length,0);
+ await f.routes['POST /teacher/exams']({...req,body:{pack_id:'p',title:'Test',count:1,essay_count:1,minutes:30,mcq_points:5}},{json(){}});
+ assert(f.calls.some(([s])=>s.startsWith('INSERT INTO ot_exams')));
+});

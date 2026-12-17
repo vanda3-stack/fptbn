@@ -40,3 +40,20 @@ test('Outline-based grading is computed by the server, saved, idempotent and exc
   assert.equal(a.body.result.detail.grading.points,null);assert.equal(a.body.result.detail.completion.completed,false);assert.equal(a.body.result.detail.completion.pending,true);
  }finally{h.close()}
 });
+test('Action tables are graded on the server, reject incomplete and wrong-mode submissions, and retain retries and report scores',async()=>{
+ const h=harness();try{
+  const rows=[0,1,0,1,1,0].map((answer,i)=>({text:'Hành động minh họa '+(i+1),answer})),columns=['Nên làm','Không nên làm'];
+  const e={q:'Đánh dấu X',type:'classification',rows,columns,...C.classificationFields(rows,columns)};
+  C.validateContent({questions:content.questions,essays:[e]});h.pack.content_json=JSON.stringify({questions:content.questions,essays:[e]});
+  const {body:login}=await h.request('post','/login',{student_code:'FBN12345'}),t=login.token,params={id:h.pack.id};
+  for(const body of [{kind:'cloze',answers:rows.map(r=>r.answer)},{kind:'speech',text:e.ideas.join('\n')},{kind:'writing',text:e.ideas.join('\n')},{kind:'writing',answers:[0]},{kind:'writing',answers:[0,1,0,1,1,2]},{kind:'writing',answers:[0,1,0,1,1,null]}]){
+   assert.equal((await h.request('post','/packs/:id/attempts',{id:crypto.randomUUID(),essay:0,...body},t,params)).status,400);
+  }
+  assert.equal(h.attempts.size,0);
+  const id=crypto.randomUUID(),body={id,essay:0,kind:'writing',answers:[0,1,0,1,1,1],score:999,grading:{points:999}};
+  const a=await h.request('post','/packs/:id/attempts',body,t,params);assert.equal(a.status,200);assert.equal(a.body.result.score,5);assert.equal(a.body.result.total,6);assert.equal(a.body.result.detail.checks[5],false);assert.equal(a.body.result.detail.grading.points,50/6);assert.equal(a.body.result.detail.completion.completed,true);
+  assert.deepEqual((await h.request('post','/packs/:id/attempts',{...body,answers:[1,0,1,0,0,0]},t,params)).body.result,a.body.result);
+  const detail=JSON.stringify(a.body.result.detail),report=require('../lib/ot-report-scores')([{student_code:'TEST',class_code:'5TEST'}],{questions:[],essays:[e]},[{student_code:'TEST',class_code:'5TEST',essay_index:0,kind:'writing',detail_json:detail}]);
+  assert.equal(report[0].question_scores[0].score,50/6);assert.equal(report[0].question_scores[0].attempts,1);
+ }finally{h.close()}
+});

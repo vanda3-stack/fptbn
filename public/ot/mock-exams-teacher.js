@@ -1,8 +1,9 @@
 'use strict';
 (()=>{
+ const writtenEssays=content=>content.essays.filter(e=>e.type!=='classification');
  const className=id=>classes.find(c=>c.id===Number(id))?.class_code||'Lớp #'+id;
  async function manage(){try{
-  const d=await api('/teacher/exams'),sources=packs.filter(p=>p.content.questions.length||p.content.essays.length);
+  const d=await api('/teacher/exams'),sources=packs.filter(p=>p.content.questions.length||writtenEssays(p.content).length);
   $('#app').innerHTML=`<section class="mock-workspace">
    <button id="mockBack" class="mock-back">← Quản lý đề cương</button>
    <div class="mock-heading"><div><span class="tag">KIỂM TRA & ĐÁNH GIÁ</span><h1>Thi thử</h1><p>Tạo đề từ ngân hàng câu hỏi và theo dõi kết quả của lớp.</p></div><span class="mock-count">${d.exams.length} đề đã tạo</span></div>
@@ -34,7 +35,7 @@
    const p=sources.find(p=>p.id===el.pack.value),n=Number(el.count.value),ec=Number(el.essay_count.value);
    if(!n||!ec){el.mcq_points.value=n?10:0;el.mcq_points.readOnly=true}else{if(el.mcq_points.readOnly)el.mcq_points.value=5;el.mcq_points.readOnly=false}
    if(el.half_point_ideas.checked){el.mcq_points.value=n?10-ec*2.5:0;el.mcq_points.readOnly=true}const points=Number(el.mcq_points.value),essayPoints=ec?10-points:0;
-   el.count.setCustomValidity(n+ec>0?'':'Chọn ít nhất một câu trắc nghiệm hoặc tự luận.');el.essay_count.setCustomValidity(el.half_point_ideas.checked&&ec&&(!p?.content.essays.every(e=>e.ideas.length===5)||Math.abs(points+ec*2.5-10)>1e-8||points<0)?'Chấm 0,5 điểm/ý: mỗi câu phải có 5 ý; tổng điểm hai phần phải bằng 10.':'');
+   el.count.setCustomValidity(n+ec>0?'':'Chọn ít nhất một câu trắc nghiệm hoặc tự luận.');el.essay_count.setCustomValidity(el.half_point_ideas.checked&&ec&&(!(p?writtenEssays(p.content):[]).every(e=>e.ideas.length===5)||Math.abs(points+ec*2.5-10)>1e-8||points<0)?'Chấm 0,5 điểm/ý: mỗi câu phải có 5 ý; tổng điểm hai phần phải bằng 10.':'');
    el.mcq_points.setCustomValidity(n&&ec&&!(points>0&&points<10)?'Đề có cả hai phần cần điểm trắc nghiệm lớn hơn 0 và nhỏ hơn 10.':'');
    $('#mockPreviewTitle').textContent=el.title.value.trim()||'Đề thi mới';
    $('#mockPreviewClasses').textContent=p?'Áp dụng: '+p.classes.map(className).join(', '):'Chưa có đề cương';
@@ -47,7 +48,7 @@
    $('#mockScoreBar').style.width=Math.max(0,Math.min(100,points*10))+'%';
    $('#mockPreviewScore').textContent='Trắc nghiệm '+points+' điểm · Tự luận '+essayPoints+' điểm';
   }
-  function update(){const p=sources.find(p=>p.id===el.pack.value);if(!p)return;el.count.max=p.content.questions.length;el.count.value=Math.min(30,p.content.questions.length);el.essay_count.max=p.content.essays.length;el.essay_count.value=Math.min(3,p.content.essays.length);el.title.value=p.title+' · Thi thử';el.half_point_ideas.checked=p.content.essays.length>0&&p.content.essays.every(e=>e.ideas.length===5);el.mcq_points.readOnly=false;el.mcq_points.value=p.content.questions.length?(p.content.essays.length?5:10):0;$('#mockSourceInfo').textContent='Nguồn: '+p.content.questions.length+' câu trắc nghiệm · '+p.content.essays.length+' câu tự luận';$('#mockQuizAvailable').textContent='Tối đa '+p.content.questions.length+' câu';$('#mockEssayAvailable').textContent='Tối đa '+p.content.essays.length+' câu';preview()}
+  function update(){const p=sources.find(p=>p.id===el.pack.value);if(!p)return;el.count.max=p.content.questions.length;el.count.value=Math.min(30,p.content.questions.length);el.essay_count.max=writtenEssays(p.content).length;el.essay_count.value=Math.min(3,writtenEssays(p.content).length);el.title.value=p.title+' · Thi thử';el.half_point_ideas.checked=writtenEssays(p.content).length>0&&writtenEssays(p.content).every(e=>e.ideas.length===5);el.mcq_points.readOnly=false;el.mcq_points.value=p.content.questions.length?(writtenEssays(p.content).length?5:10):0;$('#mockSourceInfo').textContent='Nguồn: '+p.content.questions.length+' câu trắc nghiệm · '+writtenEssays(p.content).length+' câu tự luận viết'+(p.content.essays.some(e=>e.type==='classification')?' · Câu đánh dấu X dùng trong Ôn tập tự luận':'');$('#mockQuizAvailable').textContent='Tối đa '+p.content.questions.length+' câu';$('#mockEssayAvailable').textContent='Tối đa '+writtenEssays(p.content).length+' câu';preview()}
   el.pack.onchange=update;f.oninput=preview;if(sources.length)update();
   f.onsubmit=async ev=>{ev.preventDefault();const b=$('#mockPublish');if(b.disabled)return;preview();if(!f.reportValidity())return;b.disabled=true;b.textContent='Đang tạo đề…';try{await api('/teacher/exams',{pack_id:el.pack.value,title:el.title.value.trim(),count:Number(el.count.value),essay_count:Number(el.essay_count.value),minutes:Number(el.minutes.value),attempts:Number(el.attempts.value),mcq_points:Number(el.mcq_points.value),require_share:el.share.checked,half_point_ideas:el.half_point_ideas.checked});alert('Tạo đề thi thành công!\nĐề “'+el.title.value.trim()+'” đã được mở cho học sinh.\nBấm OK để tiếp tục tạo đề mới.');await manage()}catch(e){$('#mockNotice').textContent=e.message}finally{b.disabled=false;b.textContent='Tạo và mở đề thi →'}};
   document.querySelectorAll('[data-report]').forEach(b=>b.onclick=()=>stats(b.dataset.report));
