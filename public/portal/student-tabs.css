@@ -9,6 +9,12 @@
 .review-intro{color:#b8cbe2;font-size:14px;line-height:1.6;margin:0 0 12px}
 #reviewFrame{display:block;width:100%;height:calc(100dvh - 150px);min-height:480px;border:1px solid #273b56;border-radius:16px;background:#080f1e}
 #classPanel #classroom{min-height:calc(100dvh - 68px)}
+/* Let the review frame use the space below the actual, possibly wrapped header. */
+body:has(>#reviewPanel:not([hidden])){height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+body:has(>#reviewPanel:not([hidden]))>.header{flex:0 0 auto;height:auto;min-height:64px}
+body>#reviewPanel:not([hidden]){flex:1;min-height:0;width:100%;margin:0 auto;display:flex;flex-direction:column;overflow:hidden}
+#reviewPanel>#reviewMount{flex:1;min-height:0;display:flex;flex-direction:column}
+#reviewPanel #reviewFrame{flex:1;height:100%;min-height:0;box-sizing:border-box}
 @media(max-width:650px){
  .header{height:auto;min-height:62px;flex-wrap:wrap;padding:10px 12px;gap:8px}
  .student-header-tools{width:100%;gap:6px}

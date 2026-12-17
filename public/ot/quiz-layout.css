@@ -1,0 +1,45 @@
+/* Size the quiz to its actual viewport, including when hosted in the portal. */
+body.quiz-playing{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+body.quiz-playing>header{flex:0 0 auto;height:auto}
+body.quiz-playing main{flex:1;min-height:0;width:100%;max-width:1600px;margin:0 auto;padding:12px 20px;overflow:hidden}
+body.quiz-playing .play-stage{height:100%;min-height:0;display:flex;flex-direction:column;padding:18px 24px;overflow:hidden}
+body.quiz-playing .play-top,body.quiz-playing .play-progress{flex:0 0 auto}
+body.quiz-playing .play-progress{margin:12px 0}
+body.quiz-playing .play-content{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;padding:4px;scrollbar-gutter:stable}
+body.quiz-playing .play-content:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}
+body.quiz-playing .play-question{flex:1 0 auto;min-height:0;padding:8px 16px}
+body.quiz-playing .play-question h1{font-size:clamp(21px,2.4vw,34px);line-height:1.35;margin:10px 0;overflow-wrap:anywhere}
+body.quiz-playing .play-question p{margin:6px 0;line-height:1.4}
+body.quiz-playing .play-answers{flex:0 0 auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px}
+body.quiz-playing .play-answer{min-width:0;min-height:clamp(64px,13dvh,112px);padding:14px 18px;font-size:clamp(16px,1.6vw,23px);gap:12px}
+body.quiz-playing .play-answer>span{min-width:0;overflow-wrap:anywhere}
+body.quiz-playing .play-letter,body.quiz-playing .play-mark{flex-shrink:0}
+body.quiz-playing .play-bottom{flex:0 0 auto;min-height:56px;margin:0;padding-top:12px;gap:10px}
+body.quiz-playing .play-next{flex-shrink:0;min-height:44px}
+body.quiz-playing .play-feedback{gap:6px 14px;line-height:1.4}
+body.quiz-playing .play-notice{flex:0 0 auto;max-height:15dvh;overflow:auto;margin:8px 0 0;overflow-wrap:anywhere}
+body.quiz-playing .play-notice:empty{display:none}
+body.quiz-playing .play-finish{overflow:auto;justify-content:safe center}
+body.quiz-playing .play-finish>*{flex-shrink:0}
+@media(max-width:650px){
+ body.quiz-playing main{padding:6px}
+ body.quiz-playing .play-stage{padding:10px 12px;border-radius:12px}
+ body.quiz-playing .play-top{gap:6px}
+ body.quiz-playing .play-progress{margin:8px 0;height:6px}
+ body.quiz-playing .play-question{padding:4px}
+ body.quiz-playing .play-question h1{font-size:21px;margin:8px 0}
+ body.quiz-playing .play-eyebrow{font-size:10px;letter-spacing:1px}
+ body.quiz-playing .play-answers{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:8px}
+ body.quiz-playing .play-answer{min-height:50px;padding:7px 12px;font-size:16px;gap:10px}
+ body.quiz-playing .play-bottom{flex-direction:column;align-items:stretch;gap:8px;padding-top:10px}
+ body.quiz-playing .play-feedback{justify-content:center;font-size:13px}
+ body.quiz-playing .play-next{padding:9px 14px;white-space:normal}
+}
+@media(max-height:500px) and (orientation:landscape){
+ body.quiz-playing .play-stage{padding:8px 12px}
+ body.quiz-playing .play-question h1{font-size:20px}
+ body.quiz-playing .play-answers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body.quiz-playing .play-answer{min-height:52px;padding:8px 12px;font-size:16px}
+ body.quiz-playing .play-bottom{flex-direction:row;align-items:center;min-height:50px;padding-top:6px}
+ body.quiz-playing .play-next{width:auto}
+}
