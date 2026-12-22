@@ -138,3 +138,51 @@ test('Vietnamese parent usernames use current class, disambiguate names and reje
  assert.equal((await login('INVALID9a1')).status,429);
  assert.equal((await login('vanda9a3-00001')).body.student.full_name,first.full_name);
 });
+
+test('in-class family viewing is per capture, per verified account, and never overrides an exam', async t=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const source=fs.readFileSync('server.js','utf8');
+ const start=source.indexOf('isParentViewingBlocked: (child, shareInClass)');
+ const end=source.indexOf('\n});',start);
+ const teachersByClass=new Map([['9A1','teacher']]),examTeachers=new Set(),students=new Map();
+ const {isParentViewingBlocked}=vm.runInNewContext('({'+source.slice(start,end)+'})',{
+  teachersByClass,examTeachers,students,normalizeClassCode:s=>s,classroomAccessModule:require('../lib/classroom-access')
+ });
+ const target={id:1,student_code:'FBN20000',full_name:'Alpha',class_code:'9A1'};
+ const other={id:2,student_code:'FBN20001',full_name:'Bravo',class_code:'9A1'};
+ assert.equal(isParentViewingBlocked(other,true),true);
+ students.set('club',{studentId:target.id,classCode:'CLB'});
+ assert.equal(isParentViewingBlocked(target,true),true);
+ students.clear();
+ const app=express(),server=http.createServer(app),io=new Server(server);app.use(express.json());
+ const rows=[target,other],lookup=async code=>rows.find(r=>r.student_code===code);
+ const family=require('../lib/ot-family')(app,{db:{query:async()=>[rows]},io,lookup,authenticateStudent:lookup,
+  isParentViewingBlocked,attentionHistory:()=>require('../lib/family-attention-history')()});
+ const sockets=[];
+ t.after(async()=>{for(const s of sockets)s.disconnect();family.close();await new Promise(r=>io.close(r));server.close()});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const url='http://127.0.0.1:'+server.address().port;
+ async function connect(role,token,eligible){
+  const s=client(url+'/ot-family',{auth:{role,token},transports:['websocket'],autoConnect:false,reconnection:false});
+  sockets.push(s);const ready=event(s,'ready');s.connect();assert.equal(Boolean((await ready).canShareInClass),eligible);return s;
+ }
+ for(const child of [other,target]){
+  const response=await fetch(url+'/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:child.full_name+'9A1'})});
+  assert.equal(response.status,200);
+  const parent=await connect('parent',(await response.json()).token,false);
+  const publisher=await connect('student',child.student_code,child===target);
+  const initial=child===other?event(parent,'status',d=>d.blocked):null;
+  await new Promise(r=>publisher.emit('start',{shareInClass:true},r));
+  if(child===other){assert.equal((await initial).sharing,false);continue}
+  const visible=event(parent,'watch');parent.emit('watch');await visible;
+  const deny=event(parent,'status',d=>d.blocked&&!d.sharing);
+  examTeachers.add('proctor');students.set('id',{studentId:child.id,classCode:'EXAM'});family.refreshAccess();
+  await deny;
+  const resume=event(parent,'status',d=>!d.blocked&&d.sharing);
+  examTeachers.clear();students.clear();family.refreshAccess();await resume;
+  const blocked=event(publisher,'parent-access',d=>d.blocked);
+  await new Promise(r=>publisher.emit('start',r));await blocked;
+  const normal=event(parent,'status',d=>!d.blocked&&d.sharing);
+  teachersByClass.clear();family.refreshAccess();await normal;
+ }
+});

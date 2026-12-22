@@ -108,12 +108,12 @@ test('settings API checks an unexpired server-issued admin session and active ad
     assert.equal((await request('POST','fake',{revisionMode:false})).statusCode,401);
 });
 
-function loginHandler(policy) {
+function loginHandler(policy, enrolment={}) {
     const start=source.indexOf('app.post("/api/student/login",');
     const end=source.indexOf('// CLASS / ROOM STATE',start);
     let handler;
     vm.runInNewContext(source.slice(start,end), {app:{post:(route,fn) => {handler=fn;}}, clbRoom, classroomAccess:policy,
-        db:{query:async () => [[{student_id:1,student_code:'FBN12345',full_name:'HS test',class_code:'9A3',class_id:10}]]}, console});
+        db:{query:async () => [[{student_id:1,student_code:'FBN12345',full_name:'HS test',class_code:'9A3',class_id:10,...enrolment}]]}, console});
     return async body => {const res=response();await handler({body},res);return res;};
 }
 
@@ -131,14 +131,14 @@ test('HTTP entry rejects a closed class, ignores spoofed class code, and checks 
     assert.equal(res.statusCode,200);assert.equal(res.body.student.class_code,'9A3');
 });
 
-function socketHandler(policy, beforeLookup = () => {}, {students=new Map(), sockets=new Map(), id='new'} = {}) {
+function socketHandler(policy, beforeLookup = () => {}, {students=new Map(), sockets=new Map(), id='new', enrolment={}} = {}) {
     const start=source.indexOf('socket.on(',source.indexOf('// STUDENT JOIN'));
     const end=source.indexOf('// STUDENT SCREEN READY',start);
     let handler;
     const events=[], rooms=[];
     const socket={id,data:{},connected:true,handshake:{headers:{}}, on:(event,fn) => {if(event==='student-join')handler=fn;},emit:(event,data) => events.push({event,data}),join:room => rooms.push(room),to:() => ({emit(){}})};
     vm.runInNewContext(source.slice(start,end), {socket,students,clbRoom,canResumeClass,crypto,classroomAccess:policy,studentTabAccess:require('../lib/student-tab-access').createController(),
-        db:{execute:async () => {beforeLookup();return [[{student_id:1,student_code:'FBN12345',full_name:'HS test',class_code:'9A3',class_id:10}]];}},
+        db:{execute:async () => {beforeLookup();return [[{student_id:1,student_code:'FBN12345',full_name:'HS test',class_code:'9A3',class_id:10,...enrolment}]];}},
         normalizeClassCode:s=>String(s).trim().toUpperCase(),getClassRoom:code=>'class:'+code,
         classroomUsage:{sample(){}},classroomPresence:{remove:id=>students.delete(id)},io:{sockets:{sockets}},revisionModule:{refreshFamilyAccess(){}},identifyStudentDevice:()=> 'desktop',
         examTeachers:new Set(),teachersByClass:new Map(),console:{log(){},error(){}}});
@@ -223,4 +223,30 @@ test('revision mode permits both HTTP and direct socket entry during school hour
     h.policy.save({revisionMode:false});
     assert.equal((await loginHandler(h.policy)({student_code:'FBN12345'})).statusCode,403);
     const blocked=socketHandler(h.policy);await blocked.join({});assert.equal(blocked.rooms.length,0);
+});
+
+test('24-hour entry uses only the enrolled test account in its regular classroom, at both gates', async t => {
+    const h=fixture(t);
+    const target={student_code:'FBN20000',class_code:'9A1'};
+    const body={student_code:target.student_code,studentCode:target.student_code,classCode:'9A1',shareInClass:true};
+    for(const [enrolment,mode,allowed] of [
+        [target,{},true],
+        [{...target,student_code:'FBN20001'},{},false],
+        [{...target,class_code:'9A2'},{},false],
+        [target,{examMode:true},false],
+        [target,{clbMode:true},false]
+    ]){
+        const request={...body,...mode};
+        const response=await loginHandler(h.policy,enrolment)(request);
+        assert.equal(response.statusCode,allowed?200:403);
+        const s=socketHandler(h.policy,undefined,{enrolment});
+        await s.join(request);
+        assert.deepEqual(s.rooms,allowed?['class:9A1']:[]);
+        if(!allowed)assert.equal(s.events.at(-1).data.code,'CLASS_NOT_OPEN');
+    }
+    h.time('2026-12-22T22:30:00');
+    assert.equal((await loginHandler(h.policy,target)(body)).statusCode,200);
+    const night=socketHandler(h.policy,undefined,{enrolment:target});
+    await night.join(body);
+    assert.deepEqual(night.rooms,['class:9A1']);
 });

@@ -31,10 +31,18 @@
   const frame=()=>{const video=el('familyLocalVideo');if(!stream||!currentShare||!socket?.connected||!video?.videoWidth)return;try{const canvas=document.createElement('canvas'),scale=Math.min(1,960/video.videoWidth);canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);let image=canvas.toDataURL('image/jpeg',.45);if(image.length>80000)image=canvas.toDataURL('image/jpeg',.2);if(image.length<=80000)socket.volatile.emit('preview',{shareId:currentShare,image})}catch{}};
   frame();previewTimer=setInterval(frame,2000);
  }
+ let canShareInClass=false;
+ const inClassPermissions=new WeakMap();
  function announce(){
   if(!stream||!socket?.connected||!config||announced)return;
   announced=true;starting=true;el('familyStart').disabled=true;const ticket=generation,epoch=connectionEpoch;
-  socket.timeout(10000).emit('start',(err,result)=>{
+  // Ask on the device that owns this capture. Reconnects reuse only the same stream's choice.
+  if(canShareInClass && !inClassPermissions.has(stream)){
+   const allowed=window.confirm('Cho phép tài khoản cha mẹ xem toàn bộ màn hình này cả khi giáo viên đang dạy?\n\nChọn OK để kiểm tra đường truyền trong lớp. Chọn Hủy để giữ chế độ ẩn khi giáo viên vào lớp.');
+   inClassPermissions.set(stream,allowed);
+  }
+  const args=canShareInClass?[{shareInClass:inClassPermissions.get(stream)===true}]:[];
+  socket.timeout(10000).emit('start',...args,(err,result)=>{
    if(ticket!==generation||epoch!==connectionEpoch)return;
    if(err||!result?.shareId){announced=false;starting=false;el('familyStart').disabled=false;el('familyStart').textContent='Kết nối lại tới PH';message('Máy đã cấp quyền màn hình, nhưng máy chủ chưa xác nhận kết nối tới PH. Bấm Kết nối lại tới PH; em vẫn có thể dừng chia sẻ.');return}
    clearTimeout(waitTimer);waitTimer=null;starting=false;currentShare=result.shareId;
@@ -65,7 +73,7 @@
   document.querySelector('header').after(panel);el('familyStart').onclick=options.getStream?()=>{if(!attachStream(options.getStream()))message('Màn hình đăng nhập không còn được chia sẻ. Em hãy chia sẻ lại ở trang chính.')}:start;el('familyStop').onclick=()=>stop();
   if(typeof io!=='function'){message('Chưa tải được chức năng chia sẻ. Em hãy tải lại trang.');return}
   socket=io('/ot-family',OTFamilySocketOptions({role:'student',token,device:{maxTouchPoints:typeof navigator==='object'?Number(navigator.maxTouchPoints)||0:0}}));
-  socket.on('ready',d=>{config=d.rtcConfig;attentionEnabled=d.demoAttention===true;clearInterval(attentionTimer);attentionTimer=null;if(attentionEnabled){reportVisibility();attentionTimer=setInterval(()=>reportVisibility(),5000);}if(stream)announce();else{el('familyStart').disabled=starting;message('Sẵn sàng. Em bấm chia sẻ và chọn Toàn bộ màn hình.')}});
+  socket.on('ready',d=>{canShareInClass=d.canShareInClass===true;config=d.rtcConfig;attentionEnabled=d.demoAttention===true;clearInterval(attentionTimer);attentionTimer=null;if(attentionEnabled){reportVisibility();attentionTimer=setInterval(()=>reportVisibility(),5000);}if(stream)announce();else{el('familyStart').disabled=starting;message('Sẵn sàng. Em bấm chia sẻ và chọn Toàn bộ màn hình.')}});
   socket.on('parent-access',d=>{accessBlocked=d.blocked===true;if(accessBlocked){clearInterval(previewTimer);previewTimer=null;closePeers();earlyIce.clear();message(d.message)}else if(stream){message('Đang chia sẻ màn hình tới PH.')}});
   socket.on('preview-needed',d=>previews(d.count));
   socket.on('share-replaced',()=>{stop(false);message('Đã dừng chia sẻ vì em bắt đầu chia sẻ ở một tab khác.')});

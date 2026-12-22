@@ -4610,9 +4610,16 @@ require("./lib/scan")(app, { db, teacherTokens: teacherLoginTokens });
 require("./lib/student-default-tabs")(app, { db, teacherTokens: teacherLoginTokens, adminTokens:adminLoginTokens });
 const revisionModule = require("./lib/ot")(app, { db, teacherTokens: teacherLoginTokens, io,
     assertStudentTabAccess: (student, route) => studentTabAccess.assert(student, route),
-    isParentViewingBlocked: child => {
-        if (teachersByClass.has(normalizeClassCode(child.class_code))) return true;
-        return examTeachers.size > 0 && Array.from(students.values()).some(s => Number(s.studentId) === Number(child.id) && s.classCode === "EXAM");
+    isParentViewingBlocked: (child, shareInClass) => {
+        const teacherPresent = teachersByClass.has(normalizeClassCode(child.class_code));
+        if (!teacherPresent && !examTeachers.size) return false;
+        if (teacherPresent && !(shareInClass === true && classroomAccessModule.isConnectionTestStudent(child))) return true;
+        // The exception is for the regular classroom only. Preserve exam and club restrictions.
+        for (const active of students.values()) {
+            if (Number(active.studentId) !== Number(child.id)) continue;
+            if (active.classCode === "EXAM" || (teacherPresent && active.classCode === "CLB")) return true;
+        }
+        return false;
     }
 });
 
@@ -4931,7 +4938,7 @@ app.post("/api/student/login", async (req, res) => {
 
         const student = rows[0];
 
-        const access = classroomAccess.check(clbRoom.studentRoom(req.body, student.class_code));
+        const access = classroomAccess.check(clbRoom.studentRoom(req.body, student.class_code), student);
         if (!access.allowed) return res.status(403).json({success:false, code:access.code, message:access.message});
         req.activityActor={role:'student',id:student.student_id,classId:student.class_id};
 
@@ -5484,7 +5491,7 @@ io.on(
                         {...dbStudent, roomCode:classCode}, data?.resumeToken);
                     // New entries need a teacher; a retained, authenticated session
                     // may reconnect while the teacher is temporarily offline.
-                    const access = classroomAccess.check(classCode);
+                    const access = classroomAccess.check(classCode, dbStudent);
                     if (!access.allowed && !resuming) {
                         socket.emit("student-join-error", {code:access.code, message:access.message});
                         return;
