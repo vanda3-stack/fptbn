@@ -53,7 +53,7 @@ test('reader filters zero/low activity, polls every minute and clears revoked re
  vm.runInNewContext(fs.readFileSync('public/ot/gvcn-report.js','utf8'),ctx);
  const flush=()=>new Promise(resolve=>setImmediate(resolve));await flush();
  assert.equal(el('report').hidden,false);assert(el('rows').innerHTML.includes('ZERO'));assert(el('rows').innerHTML.includes('HIGH'));assert(!el('rows').innerHTML.includes('rowgroup'));
- await el('copy').onclick();assert(copied.includes('Bình'));assert(!copied.includes('Cường'));assert(copied.includes('TN 1 lượt, TL 1 lượt'));assert(copied.includes('phần 3'));
+ await el('copy').onclick();assert(copied.includes('Bình'));assert(!copied.includes('Cường'));assert(copied.includes('TN 1 lượt, TL 1 lượt'));assert(copied.includes('viết lại câu'));assert(!copied.includes('phần 3'));
  const search=el('studentSearch'),summary=el('summary').innerHTML;
  search.value=' BINH ';search.oninput();
  assert.match(el('rows').innerHTML,/Bình/);assert.doesNotMatch(el('rows').innerHTML,/ZERO|HIGH/);

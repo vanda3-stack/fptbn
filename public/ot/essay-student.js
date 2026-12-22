@@ -23,18 +23,162 @@ async function checkClassification(){
  catch(err){essayNotice=err.message;}
  finally{busy=false;if(token)classificationEssay();}
 }
-// A question stays together: read its full answer, then practise the full answer.
-let essayView='learn',essayMethod='cloze',essayDrafts={},essayNotice='',essayFlipped={},essayWritingLocked=false;
-function resetEssay(){essayWritingLocked=false;globalThis.OTSpeech?.cancel();essayDrafts={};essayView='learn';essayMethod='cloze';essayNotice='';essayFlipped={}}
-function essayDraft(){const key=essayIndex+':'+essayMethod;return essayDrafts[key]||(essayDrafts[key]={id:crypto.randomUUID(),answers:[],text:'',result:null,saved:false})}
-function captureEssay(){if(pack?.content.essays[essayIndex]?.type==='classification')return;if(essayView!=='practice')return;let d=essayDraft();if(essayMethod==='cloze')document.querySelectorAll('[data-essay-blank]').forEach(x=>d.answers[+x.dataset.essayBlank]=x.value);else if($('#essayText'))d.text=$('#essayText').value}
-function essayTemplates(){let e=pack.content.essays[essayIndex];return e.ideas.map((s,i)=>e.templates?.[i]||OTCore.cloze(s,2))}
-function moveEssay(n){if(busy)return;globalThis.OTSpeech?.cancel();captureEssay();essayIndex=n;essayNotice='';essay()}
-function essay(){if(pack.content.essays[essayIndex].type==='classification'){classificationEssay();return;}globalThis.OTStudy?.start("essay:"+pack.id);const e=pack.content.essays[essayIndex],d=essayDraft();let blankIndex=0;$('#app').innerHTML=`<div class="essay-top"><button id="essayBack">← Bộ ôn tập</button><span>Câu ${essayIndex+1} / ${pack.content.essays.length}</span></div><section class="card essay-question"><span class="tag">ÔN TẬP TỰ LUẬN</span><div class="essay-switch" role="tablist" aria-label="Cách ôn tự luận">${[['learn','1. Thẻ lật'],['cloze','2. Điền từ'],['writing','3. Viết cả câu']].map(([v,t])=>`<button id="essayTab-${v}" role="tab" aria-selected="${essayView==='learn'?v==='learn':essayMethod===v}" class="${(essayView==='learn'?v==='learn':essayMethod===v)?'active':''}">${t}</button>`).join('')}</div><p class="essay-instruction">${essayView==='learn'?'Tự nhớ câu trả lời, sau đó lật thẻ để đối chiếu.':essayMethod==='cloze'?'Mỗi ô ghi rõ cần điền 1 từ hay nhiều từ. Em đọc kỹ số từ cần điền ở từng ô, sau đó bấm Kiểm tra đáp án. Hệ thống vẫn chấm theo nội dung đáp án.':'Viết toàn bộ câu trả lời bằng lời của em, rồi kiểm tra.'}</p><h1>${E(e.q)}</h1></section><section class="card essay-body">${essayView==='learn'?`<button id="essayFlip" class="essay-flip ${essayFlipped[essayIndex]?'is-back':''}" aria-expanded="${!!essayFlipped[essayIndex]}">${essayFlipped[essayIndex]?`<ol class="essay-answer">${e.ideas.map(s=>`<li>${E(s)}</li>`).join('')}</ol><div class="essay-flip-hint">Chạm để ẩn đáp án và tự nhớ lại</div>`:'<div><h2>Em nhớ được những nội dung nào?</h2><p>Chạm để xem đáp án mẫu ↻</p></div>'}</button>`:`${essayMethod==='cloze'?`<ol class="essay-answer essay-cloze">${essayTemplates().map((t,i)=>`<li>${t.split(/(\[\[[^\[\]]+\]\])/g).map(s=>{if(!s.startsWith('[['))return E(s);let n=blankIndex++,ok=d.result?.detail.checks?.[n];const expected=s.slice(2,-2),wc=OTBlankHints.info(expected,d.answers[n]);return `<span class="essay-blank-wrap" style="--blank-width:${Math.min(380,Math.max(130,expected.length*8+30))}px"><input class="essay-blank ${d.result?(ok?'correct':'wrong'):''}" data-essay-blank="${n}" value="${E(d.answers[n]||'')}" aria-label="Ý ${i+1}, ô trống ${n+1}: cần điền ${wc.required} từ" aria-describedby="essayWordHint-${n}" placeholder="Điền ${wc.required} từ" autocomplete="off" ${d.result?'disabled':''}><small id="essayWordHint-${n}" class="essay-word-hint ${wc.entered>wc.required?'over-limit':''}">Cần ${wc.required} từ · Đã nhập ${wc.entered} từ</small></span>${d.result&&!ok?`<span class="essay-correction">${E(s.slice(2,-2))}</span>`:''}`}).join('')}</li>`).join('')}</ol>`:`${globalThis.OTSpeech?.markup()||''}<label class="visually-hidden" for="essayText">Câu trả lời của em</label><textarea class="essay-text" id="essayText" maxlength="12000" placeholder="Nhập toàn bộ câu trả lời của em…" ${d.result?'disabled':''}>${E(d.text)}</textarea>`}${d.result?essayFeedback(d,e):''}<div class="essay-actions">${!d.result?'<button class="primary" id="essayCheck">Kiểm tra đáp án</button>':!d.saved?'<button class="primary" id="essayRetry">Thử lưu lại</button>':''}<button id="essayAgain">${d.result?'Luyện lại':'Xóa để viết lại'}</button></div><p class="small muted">${d.saved?(d.result.detail.completion?(d.result.detail.completion.pending?'Đã lưu bài; cần giáo viên xác nhận kết quả.':d.result.detail.completion.completed?'✓ Đã ghi nhận một lượt ôn hoàn thành: '+d.result.detail.completion.matched+'/'+d.result.detail.completion.total+' '+d.result.detail.completion.unit+'.':'Đã lưu lượt luyện: '+d.result.detail.completion.matched+'/'+d.result.detail.completion.total+' '+d.result.detail.completion.unit+'. Cần đạt '+d.result.detail.completion.required+' để tính 1 lần hoàn thành (80%).'):'✓ Đã ghi nhận một lượt ôn đã luyện.'):d.result?'Chưa lưu được kết quả. Giữ trang và thử lưu lại.':'Lượt ôn chỉ được ghi nhận khi em làm bài và kiểm tra.'}</p>`}<p id="essayNotice" class="error" role="status">${E(essayNotice)}</p></section><div class="essay-bottom" style="justify-content:center;gap:8px;flex-wrap:wrap">${pack.content.essays.map((_,i)=>`<button data-essay-question="${i}" class="${i===essayIndex?'primary':''}" aria-current="${i===essayIndex?'step':'false'}">Câu ${i+1}</button>`).join('')}</div>`;
- $('#essayBack').onclick=()=>{if(busy)return;if(essayWritingLocked&&!confirm('Kết thúc lượt tự viết để về bộ ôn tập?'))return;essayWritingLocked=false;globalThis.OTSpeech?.cancel();captureEssay();packHome()};document.querySelectorAll('[data-essay-question]').forEach(button=>button.onclick=()=>moveEssay(Number(button.dataset.essayQuestion)));for(const tab of ['learn','cloze','writing'])$('#essayTab-'+tab).onclick=()=>{if(busy)return;if(essayWritingLocked&&tab!=='writing')return;if(tab==='writing'&&!essayWritingLocked){confirmEssayWriting();return;}globalThis.OTSpeech?.cancel();captureEssay();essayView=tab==='learn'?'learn':'practice';if(tab!=='learn')essayMethod=tab;essayNotice='';essay()};if($('#essayFlip'))$('#essayFlip').onclick=()=>{essayFlipped[essayIndex]=!essayFlipped[essayIndex];essay()};document.querySelectorAll('[data-essay-blank]').forEach(input=>input.oninput=()=>{const n=+input.dataset.essayBlank,expected=essayTemplates().flatMap(OTCore.blanks)[n],wc=OTBlankHints.info(expected,input.value);d.answers[n]=input.value;const hint=$('#essayWordHint-'+n);if(hint){hint.textContent='Cần '+wc.required+' từ · Đã nhập '+wc.entered+' từ';hint.className='essay-word-hint'+(wc.entered>wc.required?' over-limit':'')}input.setAttribute?.('aria-invalid',String(wc.entered>wc.required));if($('#essayNotice'))$('#essayNotice').textContent=''});if(essayView==='practice'&&essayMethod==='writing'){globalThis.OTSpeech?.mount(d);const field=$('#essayText');if(field){for(const type of ['copy','cut','paste','drop'])field['on'+type]=event=>event.preventDefault();field.onbeforeinput=event=>{if(['insertFromPaste','insertFromDrop'].includes(event.inputType))event.preventDefault()};}}if($('#essayCheck'))$('#essayCheck').onclick=checkEssay;if($('#essayRetry'))$('#essayRetry').onclick=checkEssay;if($('#essayAgain'))$('#essayAgain').onclick=()=>{if(busy)return;globalThis.OTSpeech?.cancel();if(!d.result&&(d.answers.some(x=>x.trim())||d.text.trim())&&!confirm('Xóa câu trả lời đang nhập để làm lại?'))return;delete essayDrafts[essayIndex+':'+essayMethod];essayNotice='';essay()};if(essayWritingLocked){$('#essayTab-learn').disabled=true;$('#essayTab-cloze').disabled=true;}if(busy)document.querySelectorAll('#app button,#app input,#app textarea,#app select').forEach(x=>x.disabled=true);
+// A writing attempt owns its draft and hint count, even when another question is open.
+let essayView='learn',essayDrafts={},essayNotice='',essayFlipped={},essayWritingLocked=false;
+const essayHintLimit=3,essayHintDuration=3000;
+let openEssayHint=null;
+
+function resetEssay(){
+ closeEssayHint(false);
+ globalThis.OTSpeech?.cancel();
+ essayWritingLocked=false;essayDrafts={};essayView='learn';essayNotice='';essayFlipped={};
+}
+function essayDraft(){
+ const key=essayIndex+':writing';
+ return essayDrafts[key]||(essayDrafts[key]={id:crypto.randomUUID(),text:'',result:null,saved:false,hintsUsed:0});
+}
+function captureEssay(){
+ if(essayView==='practice' && $('#essayText'))essayDraft().text=$('#essayText').value;
+}
+function moveEssay(n){
+ if(busy||openEssayHint)return;
+ globalThis.OTSpeech?.cancel();captureEssay();essayIndex=n;essayNotice='';essay();
+}
+function answerList(e){
+ return '<ol class="essay-answer">'+e.ideas.map(s=>'<li>'+E(s)+'</li>').join('')+'</ol>';
+}
+function flipCard(e){
+ const back=!!essayFlipped[essayIndex];
+ const icon='<svg class="flip-icon" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="10" width="34" height="44" rx="6" fill="#203e67"/><path d="M9 26C-3 43 40 48 57 35Q65 28 54 23M44 33l13 2-4 12" stroke="#ffbb62"/><path d="M24 21h16M24 28h11"/></svg>';
+ return `<button type="button" id="essayFlip" class="essay-flip ${back?'is-back':''}" aria-expanded="${back}">
+   ${back?answerList(e):''}
+   <span class="flip-call">${icon}<strong>${back?'Lật lại để tự nhớ':'Bấm để lật thẻ'}</strong></span>
+   ${back?'':'<span class="flip-sub">Xem đáp án</span>'}
+ </button>`;
+}
+function hintLabel(d){
+ const left=essayHintLimit-d.hintsUsed;
+ return left?'Gợi ý · Còn '+left+'/'+essayHintLimit:'Đã hết gợi ý · 0/3';
+}
+function closeEssayHint(restoreFocus=true){
+ const hint=openEssayHint;
+ if(!hint)return;
+ openEssayHint=null;
+ clearTimeout(hint.timeout);clearInterval(hint.tick);
+ const {dialog,field,button,draft}=hint;
+ if(dialog.open)dialog.close();
+ dialog.remove();
+ field.readOnly=false;
+ button.disabled=draft.hintsUsed>=essayHintLimit;
+ if(restoreFocus && field.isConnected && !document.hidden){
+  field.focus({preventScroll:true});
+  field.setSelectionRange(hint.start,hint.end,hint.direction);
+  field.scrollTop=hint.scroll;
+ }
+}
+function showEssayHint(d,e){
+ const field=$('#essayText'),button=$('#essayHint');
+ if(busy||openEssayHint||d.result||!field||!button||button.disabled||d.hintsUsed>=essayHintLimit)return;
+ if(globalThis.OTSpeech?.active){
+  $('#essayNotice').textContent='Em hãy dừng đọc trước khi xem gợi ý.';
+  return;
+ }
+ $('#essayNotice').textContent='';
+ captureEssay();
+ const dialog=document.createElement('dialog');
+ dialog.className='essay-hint-dialog';
+ dialog.setAttribute('aria-labelledby','essayHintTitle');
+ dialog.innerHTML=`<div class="hint-head"><strong id="essayHintTitle">Đáp án câu ${essayIndex+1}</strong><span id="hintTime">3 giây</span></div>
+  <div class="hint-track" aria-hidden="true"><div></div></div>${answerList(e)}`;
+ dialog.oncopy=dialog.oncut=event=>event.preventDefault();
+ dialog.oncancel=event=>{event.preventDefault();closeEssayHint()};
+ field.readOnly=true;
+ button.disabled=true;
+ const hint={dialog,field,button,draft:d,start:field.selectionStart,end:field.selectionEnd,direction:field.selectionDirection,scroll:field.scrollTop};
+ document.body.append(dialog);
+ dialog.showModal();
+ openEssayHint=hint;
+ d.hintsUsed++;
+ button.textContent=hintLabel(d);
+ const deadline=performance.now()+essayHintDuration;
+ hint.tick=setInterval(()=>{
+  const seconds=Math.ceil((deadline-performance.now())/1000);
+  if(seconds<=0)return closeEssayHint();
+  dialog.querySelector('#hintTime').textContent=seconds+' giây';
+ },1000);
+ hint.timeout=setTimeout(()=>closeEssayHint(),essayHintDuration);
+}
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden)closeEssayHint(false)});
+globalThis.addEventListener?.('pagehide',()=>closeEssayHint(false));
+globalThis.addEventListener?.('ot-portal-visibility',event=>{if(!event.detail)closeEssayHint(false)});
+
+function writingForm(d){
+ if(d.result)return '';
+ return `<div class="writing-tools">
+   <button type="button" id="essayHint" aria-haspopup="dialog" ${d.hintsUsed>=essayHintLimit?'disabled':''}>${hintLabel(d)}</button>
+   <span>Đáp án hiện trong 3 giây mỗi lần.</span>
+  </div>
+  ${globalThis.OTSpeech?.markup()||''}
+  <label class="visually-hidden" for="essayText">Câu trả lời của em</label>
+  <textarea class="essay-text" id="essayText" maxlength="12000" placeholder="Em cứ viết những ý mình nhớ trước nhé…">${E(d.text)}</textarea>
+  <div class="essay-actions">
+   <button class="primary" id="essayCheck">Kiểm tra đáp án</button>
+   <button id="essayAgain">Xóa nội dung</button>
+  </div>`;
+}
+function essay(){
+ closeEssayHint(false);
+ const e=pack.content.essays[essayIndex];
+ if(e.type==='classification'){classificationEssay();return;}
+ globalThis.OTStudy?.start('essay:'+pack.id);
+ const learn=essayView==='learn',d=essayDraft();
+ if(!learn&&d.saved){essayResultScreen();return;}
+ $('#app').innerHTML=`<div class="essay-top"><button id="essayBack">← Bộ ôn tập</button><span>Câu ${essayIndex+1} / ${pack.content.essays.length}</span></div>
+  <section class="card essay-question">
+   <span class="tag">ÔN TẬP TỰ LUẬN</span>
+   <div class="essay-switch" role="tablist" aria-label="Cách ôn tự luận">
+    <button id="essayTab-learn" role="tab" aria-selected="${learn}" class="${learn?'active':''}" ${essayWritingLocked?'disabled':''}>1. Lật thẻ</button>
+    <button id="essayTab-writing" role="tab" aria-selected="${!learn}" class="${learn?'':'active'}">2. Viết lại câu</button>
+   </div>
+   <p class="essay-instruction">${learn?'Em thử trả lời trong đầu trước khi lật thẻ nhé!':'Em hãy viết câu trả lời bằng lời của mình. Nếu quên, em có thể xem gợi ý.'}</p>
+   <h1>${E(e.q)}</h1>
+  </section>
+  <section class="card essay-body">
+   ${learn?flipCard(e):writingForm(d)}
+   <p id="essayNotice" class="error" role="status">${E(essayNotice)}</p>
+  </section>
+  <div class="essay-bottom" style="justify-content:center;gap:8px;flex-wrap:wrap">${pack.content.essays.map((_,i)=>`<button data-essay-question="${i}" class="${i===essayIndex?'primary':''}" aria-current="${i===essayIndex?'step':'false'}">Câu ${i+1}</button>`).join('')}</div>`;
+ $('#essayBack').onclick=()=>{
+  if(busy||openEssayHint)return;
+  if(essayWritingLocked&&!confirm('Kết thúc lượt viết để về bộ ôn tập?'))return;
+  essayWritingLocked=false;globalThis.OTSpeech?.cancel();captureEssay();packHome();
+ };
+ document.querySelectorAll('[data-essay-question]').forEach(button=>button.onclick=()=>moveEssay(Number(button.dataset.essayQuestion)));
+ $('#essayTab-writing').onclick=()=>{if(!busy&&!essayWritingLocked)confirmEssayWriting()};
+ if(learn){
+  $('#essayFlip').onclick=()=>{
+   essayFlipped[essayIndex]=!essayFlipped[essayIndex];
+   essay();
+   $('#essayFlip').focus({preventScroll:true});
+  };
+ }else{
+  globalThis.OTSpeech?.mount(d);
+  const field=$('#essayText');
+  field.oninput=()=>{d.text=field.value;$('#essayNotice').textContent=''};
+  for(const type of ['copy','cut','paste','drop'])field['on'+type]=event=>event.preventDefault();
+  field.onbeforeinput=event=>{if(['insertFromPaste','insertFromDrop'].includes(event.inputType))event.preventDefault()};
+  $('#essayHint').onclick=()=>showEssayHint(d,e);
+  $('#essayCheck').onclick=checkEssay;
+  $('#essayAgain').onclick=()=>{
+   if(busy||openEssayHint)return;
+   if(field.value&&!confirm('Xóa nội dung đang viết? Số lượt gợi ý còn lại sẽ được giữ nguyên.'))return;
+   globalThis.OTSpeech?.cancel();
+   d.text='';d.voice=false;essayNotice='';essay();$('#essayText').focus();
+  };
+ }
+ if(busy)document.querySelectorAll('#app button,#app input,#app textarea,#app select').forEach(x=>x.disabled=true);
 }
 function essayFeedback(d,e){
- if(essayMethod==='cloze')return `<div class="essay-feedback" role="status"><b>${d.result.score===d.result.total?'✓ Em đã điền đúng toàn bộ.':`Đúng ${d.result.score}/${d.result.total} ô. Xem từ đúng cạnh ô cần sửa.`}</b></div>`;
  const matches=d.result.detail.keyword_matches||[],g=d.result.detail.grading|| (e.ideas.length&&matches.length===e.ideas.length?{points:10*matches.filter(x=>x.matched).length/e.ideas.length,maximum:10,idea_points:matches.map(x=>x.matched?10/e.ideas.length:0)}:null),point=n=>Number(n).toLocaleString('vi-VN',{maximumFractionDigits:2});
  if(g?.method==='outline_rules_v1'){
   const labels={correct:'Đạt',partial:'Đạt một phần',incorrect:'Có nội dung trái với đáp án',missing:'Chưa nhận diện được ý',review:'Cần xác nhận'};
@@ -42,20 +186,38 @@ function essayFeedback(d,e){
  }
  return `<div class="essay-feedback" role="status"><h3>${g?'Điểm câu tự luận vừa làm':d.voice?'Đối chiếu bài nói với đáp án mẫu':'Đối chiếu với đáp án mẫu'}</h3>${g?`<p><strong>Điểm: ${point(g.points)} / ${point(g.maximum)}</strong> · Mỗi câu tối đa 10 điểm, chia đều theo số ý.</p>`:''}<p>Nhận diện từ khóa tương ứng: ${matches.filter(x=>x.matched).length}/${e.ideas.length} ý. Đây không phải tỷ lệ học thuộc.</p><ol class="essay-answer">${e.ideas.map((s,i)=>`<li>${E(s)} <span class="essay-match">${g?`${matches[i]?.matched?'Đạt':'Chưa khớp'} · ${point(g.idea_points[i])} điểm`:matches[i]?.matched?'Có từ khóa tương ứng':'Cần tự đối chiếu thêm'}</span></li>`).join('')}</ol>${g?.needs_review?'<p>Bài có từ phủ định. Em đối chiếu lại nội dung với đáp án hoặc nhờ GV kiểm tra.</p>':''}<p class="muted">${g?'Điểm ôn tập được tính bằng đối chiếu từ khóa và các cách diễn đạt GV đã khai báo, chưa đánh giá được đầy đủ ý nghĩa câu trả lời.':'Dấu đối chiếu chỉ dựa trên từ khóa để tham khảo, không phải điểm chấm nội dung. Em có thể diễn đạt đúng bằng từ khác.'}</p></div>`;
 }
-async function checkEssay(){if(busy||globalThis.OTSpeech?.active)return;globalThis.OTSpeech?.cancel();captureEssay();const d=essayDraft(),e=pack.content.essays[essayIndex];if(d.saved)return;let body={id:d.id,essay:essayIndex,kind:essayMethod};if(essayMethod==='cloze'){if(essayTemplates().flatMap(OTCore.blanks).some((_,i)=>!d.answers[i]?.trim())){essayNotice='Em hãy điền đủ các ô trước khi kiểm tra.';essay();return}Object.assign(body,{answers:d.answers,custom:true,level:2})}else{if(!d.text.trim()){essayNotice='Em hãy viết câu trả lời trước khi kiểm tra.';essay();return}body.text=d.text.trim();if(d.voice)body.kind='speech'}busy=true;essayNotice='';essay();try{let data=await api('/packs/'+pack.id+'/attempts',body);d.result=data.result;if(data.result.detail.answers)d.answers=data.result.detail.answers;if(data.result.detail.text)d.text=data.result.detail.text;d.saved=true;}catch(err){essayNotice=err.message}finally{busy=false;if(token){if(d.saved&&essayMethod==='writing')essayResultScreen();else essay()}}}
-
+async function checkEssay(){
+ if(busy||openEssayHint||globalThis.OTSpeech?.active)return;
+ globalThis.OTSpeech?.cancel();captureEssay();
+ const d=essayDraft();
+ if(d.saved)return;
+ if(!d.text.trim()){essayNotice='Em hãy viết câu trả lời trước khi kiểm tra.';essay();return}
+ const body={id:d.id,essay:essayIndex,kind:d.voice?'speech':'writing',text:d.text.trim()};
+ busy=true;essayNotice='';essay();
+ try{
+  const data=await api('/packs/'+pack.id+'/attempts',body);
+  d.result=data.result;
+  if(data.result.detail.text)d.text=data.result.detail.text;
+  d.saved=true;
+ }catch(err){essayNotice=err.message}
+ finally{busy=false;if(token)essay()}
+}
 
 function confirmEssayWriting(){
  captureEssay();globalThis.OTSpeech?.cancel();
- const app=$('#app');app.innerHTML=`<section class="card" style="max-width:640px;margin:32px auto;text-align:center"><h2>Em đã ôn tập kỹ để viết cả câu chưa?</h2><p>Khi bắt đầu tự viết, em sẽ không quay lại thẻ lật hoặc điền từ trong lượt này.</p><div class="toolbar" style="justify-content:center"><button id="essayReady" class="primary">Đã ôn kỹ</button><button id="essayNotReady">Chưa nhớ kỹ lắm</button></div></section>`;
- $('#essayReady').onclick=()=>{essayWritingLocked=true;essayView='practice';essayMethod='writing';essayNotice='';essay()};
- $('#essayNotReady').onclick=()=>{essay();};
+ $('#app').innerHTML=`<section class="card" style="max-width:640px;margin:32px auto;text-align:center">
+  <h2>Em đã sẵn sàng viết lại câu chưa?</h2>
+  <p>Khi bắt đầu viết, em sẽ không quay lại phần lật thẻ trong lượt này. Nếu quên, em có thể xem đáp án 3 lần, mỗi lần 3 giây.</p>
+  <div class="toolbar" style="justify-content:center"><button id="essayReady" class="primary">Bắt đầu viết</button><button id="essayNotReady">Ôn thêm</button></div>
+ </section>`;
+ $('#essayReady').onclick=()=>{essayWritingLocked=true;essayView='practice';essayNotice='';essay()};
+ $('#essayNotReady').onclick=()=>essay();
 }
 function essayResultScreen(){
  const d=essayDraft(),e=pack.content.essays[essayIndex],g=d.result.detail.grading,m=d.result.detail.keyword_matches||[];
  const points=g?.points===null?null:g?10*g.points/g.maximum:e.ideas.length?10*m.filter(x=>x.matched).length/e.ideas.length:0;
  const passed=points!==null&&points>=8;
- $('#app').innerHTML=`<section class="card" style="max-width:1200px;margin:24px auto"><div style="text-align:center"><span class="tag">ĐÃ GHI NHẬN LƯỢT ÔN · CÂU ${essayIndex+1}</span><h1>Kết quả tự viết câu ${essayIndex+1}</h1><div class="play-final-score">${points===null?'Cần xác nhận':'Điểm: '+points.toLocaleString('vi-VN',{maximumFractionDigits:1})}${points===null?'':'<small> / 10 điểm</small>'}</div></div><style>.essay-result-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.essay-result-columns>section{min-width:0;padding:18px;border:1px solid #29445f;border-radius:12px}.essay-result-columns p{overflow-wrap:anywhere}@media(max-width:700px){.essay-result-columns{grid-template-columns:1fr}}</style><div class="essay-result-columns"><section><h3>Bài em vừa viết</h3><p style="white-space:pre-wrap">${E(d.text||d.result.detail.text||'')}</p></section><section><h3>Đối chiếu từng ý</h3>${g?.method==='outline_rules_v1'?essayFeedback(d,e):`<ol class="essay-answer">${e.ideas.map((idea,i)=>`<li style="margin:12px 0"><strong class="${m[i]?.matched?'success':'error'}">${m[i]?.matched?'✓ Ý đạt':'△ Ý chưa đạt / chưa khớp'}</strong><p>${E(idea)}</p></li>`).join('')}</ol>`}</section></div><p class="muted">${g?.method==='outline_rules_v1'?'Điểm theo tiêu chí đề cương; các phần đạt được tính điểm thành phần.':'Điểm tự động theo từ khóa. Ý chưa khớp cần đối chiếu lại nội dung; em có thể nhờ GV kiểm tra nếu diễn đạt khác đáp án.'}</p>${passed?`<p class="success" style="text-align:center;font-weight:bold">Chúc mừng em đã nhớ câu ${essayIndex+1}!</p>`:'<p>Em hãy đọc lại các ý chưa đạt, ghi nhớ nội dung rồi viết lại câu này.</p>'}<div class="toolbar" style="justify-content:center"><button id="essayResultAgain">Học lại và viết lại</button>${passed?`<button id="essayResultNext" class="primary">${essayIndex<pack.content.essays.length-1?'Câu tiếp →':'Hoàn tất'}</button>`:''}</div></section>`;
- $('#essayResultAgain').onclick=()=>{delete essayDrafts[essayIndex+':'+essayMethod];essay()};
- if(passed)$('#essayResultNext').onclick=()=>{if(essayIndex<pack.content.essays.length-1){essayIndex++;essayWritingLocked=false;essayView='learn';essayMethod='cloze';essayNotice='';essayFlipped[essayIndex]=false;essay()}else{essayWritingLocked=false;packHome()}};
+ $('#app').innerHTML=`<section class="card" style="max-width:1200px;margin:24px auto"><div style="text-align:center"><span class="tag">ĐÃ GHI NHẬN LƯỢT ÔN · CÂU ${essayIndex+1}</span><h1>Kết quả tự viết câu ${essayIndex+1}</h1><div class="play-final-score">${points===null?'Cần xác nhận':'Điểm: '+points.toLocaleString('vi-VN',{maximumFractionDigits:1})}${points===null?'':'<small> / 10 điểm</small>'}</div></div><style>.essay-result-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}.essay-result-columns>section{min-width:0;padding:18px;border:1px solid #29445f;border-radius:12px}.essay-result-columns p{overflow-wrap:anywhere}@media(max-width:700px){.essay-result-columns{grid-template-columns:1fr}}</style><div class="essay-result-columns"><section><h3>Bài em vừa viết</h3><p style="white-space:pre-wrap">${E(d.text||d.result.detail.text||'')}</p></section><section><h3>Đối chiếu từng ý</h3>${g?.method==='outline_rules_v1'?essayFeedback(d,e):`<ol class="essay-answer">${e.ideas.map((idea,i)=>`<li style="margin:12px 0"><strong class="${m[i]?.matched?'success':'error'}">${m[i]?.matched?'✓ Ý đạt':'△ Ý chưa đạt / chưa khớp'}</strong><p>${E(idea)}</p></li>`).join('')}</ol>`}</section></div><p class="muted">${g?.method==='outline_rules_v1'?'Điểm theo tiêu chí đề cương; các phần đạt được tính điểm thành phần.':'Điểm tự động theo từ khóa. Ý chưa khớp cần đối chiếu lại nội dung; em có thể nhờ GV kiểm tra nếu diễn đạt khác đáp án.'}</p>${passed?`<p class="success" style="text-align:center;font-weight:bold">Chúc mừng em đã nhớ câu ${essayIndex+1}!</p>`:'<p>Em hãy đọc lại các ý chưa đạt, ghi nhớ nội dung rồi viết lại câu này.</p>'}<div class="toolbar" style="justify-content:center"><button id="essayResultAgain">Viết lại câu này</button>${passed?`<button id="essayResultNext" class="primary">${essayIndex<pack.content.essays.length-1?'Câu tiếp →':'Hoàn tất'}</button>`:''}</div></section>`;
+ $('#essayResultAgain').onclick=()=>{delete essayDrafts[essayIndex+':writing'];essay()};
+ if(passed)$('#essayResultNext').onclick=()=>{if(essayIndex<pack.content.essays.length-1){essayIndex++;essayWritingLocked=false;essayView='learn';essayNotice='';essayFlipped[essayIndex]=false;essay()}else{essayWritingLocked=false;packHome()}};
 }

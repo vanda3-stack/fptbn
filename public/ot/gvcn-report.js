@@ -89,8 +89,8 @@
  $('copy').onclick = async () => {
   if (!data) return;
   const rows=selectedRows().filter(r=>r.state!=='met');
-  const list=rows.map((r,i)=>(i+1)+'. '+r.full_name+': TN '+r.quiz+' lượt, TL '+r.essay+' lượt; điểm TN '+score(r.latest_quiz_score)+'/10, TL phần 3 '+score(r.part3_essay_score)+'/10. Cần nhắc: '+r.label+'.').join('\n');
-  const text='THÔNG BÁO ÔN TẬP — LỚP '+data.class_code+'\n'+data.title+'\nCập nhật: '+date(data.updated_at)+'\n\n'+(rows.length?'Kính nhờ thầy/cô GVCN nhắc các học sinh sau tiếp tục ôn tập:\n'+list+'\n\nCác con cần ôn lại nhiều lần cả trắc nghiệm và tự luận, luyện viết cả câu ở phần 3 để ghi nhớ nội dung. Mốc nhắc: dưới 10 lượt/phần.':'Cả lớp đã đủ lượt ôn theo mốc theo dõi.')+'\nĐiểm trên thang 10; TN: lượt nộp gần nhất; TL: lần viết/nói gần nhất từng câu ở phần 3, câu chưa làm tính 0. Điểm TL tự động chỉ mang tính tham khảo; — là chưa có dữ liệu chấm.';
+  const list=rows.map((r,i)=>(i+1)+'. '+r.full_name+': TN '+r.quiz+' lượt, TL '+r.essay+' lượt; điểm TN '+score(r.latest_quiz_score)+'/10, TL viết lại câu '+score(r.part3_essay_score)+'/10. Cần nhắc: '+r.label+'.').join('\n');
+  const text='THÔNG BÁO ÔN TẬP — LỚP '+data.class_code+'\n'+data.title+'\nCập nhật: '+date(data.updated_at)+'\n\n'+(rows.length?'Kính nhờ thầy/cô GVCN nhắc các học sinh sau tiếp tục ôn tập:\n'+list+'\n\nCác con cần ôn lại nhiều lần cả trắc nghiệm và tự luận, luyện viết lại câu để ghi nhớ nội dung. Mốc nhắc: dưới 10 lượt/phần.':'Cả lớp đã đủ lượt ôn theo mốc theo dõi.')+'\nĐiểm trên thang 10; TN: lượt nộp gần nhất; TL: lần viết hoặc nói gần nhất của từng câu, câu chưa làm tính 0. Điểm TL tự động chỉ mang tính tham khảo; — là chưa có dữ liệu chấm.';
   try {await navigator.clipboard.writeText(text); $('status').textContent = 'Đã sao chép thông báo GVCN.';} catch {window.prompt('Sao chép thông báo:', text);}
  };
  setInterval(() => {if (!document.hidden) refresh();}, 60000);

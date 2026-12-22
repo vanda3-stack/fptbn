@@ -1,0 +1,37 @@
+/* Two steps for written responses. Classification tables keep their own controls. */
+#essayFlip {cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+#essayFlip:focus-visible,#essayHint:focus-visible {outline:3px solid #ffc777;outline-offset:3px}
+#essayFlip:hover {border-color:#699edb;background:linear-gradient(130deg,#1c3c64,#12243d)}
+#essayFlip .flip-call {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:clamp(20px,2.2vw,26px);line-height:1.2;color:#f4f8ff}
+#essayFlip .flip-icon {width:clamp(72px,10vh,100px);height:auto;color:#a2d3ff;flex:none}
+#essayFlip .flip-sub {display:block;color:#bdd9fa;font-size:15px;margin-top:6px}
+#essayFlip.is-back .flip-call {border-top:1px solid #345574;padding-top:10px;margin-top:12px;flex-direction:row;font-size:17px;color:#ffd08a}
+#essayFlip.is-back .flip-icon {width:48px}
+#essayFlip .essay-answer {font-weight:500;line-height:1.5;font-size:clamp(16px,1.6vw,19px)}
+.writing-tools {display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;color:#c2d6ee;font-size:14px;margin:0 0 14px}
+#essayHint {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 16px;margin:0;background:#ffce7b;color:#231b0e;border:1px solid #ffd991;border-radius:12px;font-weight:700;font-size:16px}
+#essayHint::before {content:"";width:20px;height:22px;background:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23231b0e' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9H9Zm0 3h6m-4 3h2M12 17v-6l-2-2m2 2 2-2'/%3E%3C/svg%3E")}
+#essayHint:enabled:hover {background:#ffdc9c}
+#essayHint:disabled {opacity:1;background:#243750;border-color:#405577;color:#b4c4db;cursor:default}
+#essayHint:disabled::before {display:none}
+dialog.essay-hint-dialog {color:#f1f6ff;background:#10223b;border:1px solid #4d709b;border-radius:18px;box-shadow:0 20px 80px #0008;padding:clamp(16px,3vw,28px);box-sizing:border-box;width:min(840px,94vw);max-width:none;max-height:94vh;max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;user-select:none;-webkit-user-select:none;margin:auto}
+.essay-hint-dialog::backdrop {background:rgb(3 10 22 / 85%)}
+.essay-hint-dialog .hint-head {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:clamp(18px,2vw,22px)}
+#hintTime {border-radius:9px;padding:5px 10px;background:#3a3023;color:#ffd185;font-size:16px;font-weight:700;white-space:nowrap}
+.essay-hint-dialog .hint-track {margin:14px 0;height:4px;background:#294360;border-radius:4px;overflow:hidden}
+.essay-hint-dialog .hint-track>div {background:#ffca75;height:100%;transform-origin:left;animation:hint-countdown 3s linear forwards}
+@keyframes hint-countdown {to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.essay-hint-dialog .hint-track>div{animation:none}}
+.essay-hint-dialog .essay-answer {margin:0;padding-left:25px}
+.essay-hint-dialog .essay-answer li {font-size:clamp(16px,1.6vw,20px);padding:5px 0 5px 4px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:540px){
+ .writing-tools{display:grid;grid-template-columns:1fr;gap:6px;text-align:center}
+ .writing-tools span{font-size:13px}
+ #essayHint{width:100%}
+ .essay-hint-dialog .essay-answer li{padding:4px 0;line-height:1.35}
+}
+main:has(#essayBack) .essay-top>span {white-space:nowrap}
+main:has(#essayBack) .essay-top button,main:has(#essayBack) .essay-bottom button {width:auto}
+main:has(#essayBack) .essay-top {display:flex;flex-direction:row;justify-content:space-between;align-items:center}
+main:has(#essayBack) .essay-bottom {display:flex;flex-direction:row}
+main:has(#essayBack) .speech-note {font-size:12px;line-height:1.45}
