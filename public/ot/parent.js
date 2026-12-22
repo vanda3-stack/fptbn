@@ -28,6 +28,21 @@
   socket.on('connect_error',e=>{blank('Chưa kết nối được màn hình.');status(e.message);if(/hết hạn|xác thực|Mã HS/.test(e.message)){logout();el('parentError').textContent=e.message}});
   socket.on('family-error',text=>{logout();el('parentError').textContent=text});
  }
+ const account=el('parentUsername');
+ function uppercaseAccount(){
+  const value=account.value;
+  const upper=value.toUpperCase();
+  if(value===upper)return;
+  const {selectionStart:start,selectionEnd:end,selectionDirection:direction}=account;
+  account.value=upper;
+  account.setSelectionRange(value.slice(0,start).toUpperCase().length,value.slice(0,end).toUpperCase().length,direction);
+ }
+ account.addEventListener('input',event=>{
+  el('parentError').textContent='';
+  if(!event.isComposing)uppercaseAccount();
+ });
+ account.addEventListener('compositionend',uppercaseAccount);
+ account.addEventListener('change',uppercaseAccount);
  el('parentForm').onsubmit=async event=>{
   event.preventDefault();
   const button=el('parentForm').querySelector('button[type=submit]');
@@ -35,8 +50,8 @@
   button.disabled=true;
   el('parentError').textContent='';
   try{
-   const username=el('parentUsername').value.trim();
-   if(!username)throw Error('Vui lòng nhập tài khoản phụ huynh.');
+   const username=account.value.trim().toUpperCase();
+   if(!username)throw Error('Vui lòng nhập tên đăng nhập của học sinh.');
    const response=await fetch('/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});
    const data=await response.json();
    if(!response.ok||!data.success)throw Error(data.message||'Không thể đăng nhập.');
