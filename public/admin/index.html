@@ -1718,6 +1718,16 @@ tbody tr:hover {
 
 <link rel="stylesheet" href="/admin/admin-console.css?v=20261125-dark">
 <link rel="stylesheet" href="/admin/classroom-usage.css?v=20261216">
+<style>
+#parentUsage>summary{cursor:pointer;font-size:16px;font-weight:600;color:#d7e8ff}
+#parentUsage>p{font-size:13px;color:#b0c6e1;line-height:1.65;margin:14px 0}
+#parentUsage>[hidden]{display:none}
+#parentUsage .table-wrapper{margin:16px 0}
+#parentUsage th,#parentUsage td{font-size:13px;padding:12px}
+#parentUsage td:nth-child(5){font-weight:600;color:#70e6c0}
+#parentUsage .analytics-metric>span{font-size:13px}
+@media(min-width:850px){#parentUsage .analytics-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
 </head>
 
 
@@ -2065,6 +2075,26 @@ tbody tr:hover {
 
             <section id="page-portal" class="page"><div class="page-header"><div><div class="admin-kicker">Cấu hình cổng học sinh</div><h2>Trang mặc định & quyền HS</h2><p>Quản lý theo khối 3–12. Trang mở đầu và quyền truy cập được lưu độc lập.</p></div></div><div id="adminDefaultTabsMount"></div></section>
             <section id="page-analytics" class="page"><div class="page-header"><div><div class="admin-kicker">Dữ liệu hoạt động</div><h2>Thống kê & báo cáo</h2><p>Theo dõi mức sử dụng, hoạt động học tập và xuất số liệu tổng hợp.</p></div></div>
+                <details class="analytics-card" id="parentUsage">
+                    <summary>Phụ huynh theo dõi ôn tập</summary>
+                    <p>Mỗi lần đăng nhập trang PH tính là một phiên. Tải lại trang hoặc kết nối lại vẫn tính cùng phiên. Thống kê theo tài khoản của con, không phân biệt bố và mẹ.</p>
+                    <form class="analytics-filters">
+                        <label>Từ ngày<input name="from" type="date" required></label>
+                        <label>Đến ngày<input name="to" type="date" required></label>
+                        <label>Lớp<select name="classId"><option value="">Tất cả lớp</option></select></label>
+                        <label>Trạng thái<select name="view"><option value="">Tất cả</option><option value="yes">Đã theo dõi</option><option value="no">Chỉ mở trang</option></select></label>
+                        <label>Học sinh<input type="search" name="keyword" placeholder="Tên hoặc mã HS"></label>
+                        <button class="btn btn-primary" type="submit">Cập nhật</button>
+                        <button class="btn btn-light" type="button" name="download" disabled>Xuất CSV</button>
+                    </form>
+                    <p role="status"></p>
+                    <div class="analytics-metrics" hidden></div>
+                    <div class="table-wrapper" hidden>
+                        <table><thead><tr><th>Học sinh</th><th>Mã HS</th><th>Lớp</th><th>Phiên mở trang</th><th>Phiên theo dõi</th><th>Lần theo dõi gần nhất</th></tr></thead><tbody></tbody></table>
+                    </div>
+                    <div class="usage-pages" hidden><button type="button" class="btn btn-light">Trang trước</button><span></span><button type="button" class="btn btn-light">Trang sau</button></div>
+                    <p>Hệ thống bắt đầu ghi nhận từ khi triển khai. Phiên mở trang tính theo ngày kết nối. Phiên theo dõi tính theo lần đầu trang PH hiển thị trạng thái của con khi con đang trực tuyến, kể cả trên iPad và điện thoại. Thời gian theo giờ Việt Nam.</p>
+                </details>
                 <div id="classroomUsageMount"></div>
                 <details class="analytics-card"><summary>Hoạt động ôn tập, thi thử & trạng thái hệ thống</summary>
                 <form id="analyticsFilters" class="analytics-filters"><label>Từ ngày<input id="analyticsFrom" name="from" type="date" required></label><label>Đến ngày<input id="analyticsTo" name="to" type="date" required></label><label>Năm học<select id="analyticsYear" name="year"><option value="">Năm hiện tại</option></select></label><label>Khối<select id="analyticsGrade" name="grade"><option value="">Tất cả khối</option><option value="3">Khối 3</option><option value="4">Khối 4</option><option value="5">Khối 5</option><option value="6">Khối 6</option><option value="7">Khối 7</option><option value="8">Khối 8</option><option value="9">Khối 9</option><option value="10">Khối 10</option><option value="11">Khối 11</option><option value="12">Khối 12</option></select></label><button type="submit" class="btn btn-primary" id="analyticsLoad">Xem thống kê</button><button type="button" class="btn btn-light" id="analyticsExport" disabled>Xuất CSV báo cáo</button></form>
@@ -8613,6 +8643,7 @@ async function importSchoolExcel() {
 <script src="/admin/portal-settings.js?v=20261124"></script>
 <script src="/admin/analytics.js?v=20261124"></script>
 <script src="/admin/classroom-usage.js?v=20261216"></script>
+<script src="/admin/parent-usage.js?v=20261223"></script>
 <script src="/admin/teacher-growth-access.js?v=20261130-integrated"></script>
 <script src="/admin/admin-shell.js?v=20261125-dark"></script>
 

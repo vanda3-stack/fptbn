@@ -25,7 +25,7 @@
         el('demoHistorySave').textContent = data.historySaved === false ? 'Chưa lưu được nhật ký.' : `Phiên theo dõi từ ${stamp(data.historyCapturedAt)}`;
         for (const row of rows) {
             const tr = document.createElement('tr');
-            const kind = {away:'Tab ôn tập ở chế độ nền',left:'Thoát phiên ôn tập', 'screen-stopped':'Dừng chia sẻ màn hình',disconnected:'Mất kết nối (chưa rõ nguyên nhân)'}[row.kind] || 'Gián đoạn theo dõi';
+            const kind = {away:'Rời tab ôn tập',left:'Đã thoát khỏi trang web ôn tập', 'screen-stopped':'Dừng chia sẻ màn hình',disconnected:'Mất kết nối (chưa rõ nguyên nhân)'}[row.kind] || 'Gián đoạn theo dõi';
             const ended = row.endReason === 'returned' ? stamp(row.endedAt)
                 : row.endReason === 'state-change' ? 'Đổi trạng thái lúc ' + stamp(row.endedAt)
                 : row.endReason === 'server-restart' ? 'Chưa xác định (máy chủ khởi động lại)' : row.kind === 'screen-stopped' ? 'Chưa chia sẻ lại' : 'Chưa ghi nhận quay lại';
@@ -35,31 +35,39 @@
             body.append(tr);
         }
     }
-    function render(data) {
+    function render(data, acknowledge) {
         if (!data?.enabled) return reset();
+        const previous = state;
         state = data;
         const tablet = /iPad|Máy tính bảng/.test(data.device || '');
         const phone = /iPhone|Điện thoại/.test(data.device || '');
         const activityOnly = (tablet || phone) && data.mode !== 'paused';
         if(el('tabletNotice')) {
             el('tabletNotice').hidden = !activityOnly;
-            el('tabletNotice').textContent = activityOnly ? `Con đang ôn tập bằng ${phone ? 'điện thoại' : 'máy tính bảng'}. Đổi tab sẽ không kết thúc phiên ôn tập.` : '';
+            el('tabletNotice').textContent = activityOnly ? `Con truy cập bằng ${phone ? 'điện thoại' : 'máy tính bảng'}. Cha mẹ xem được trạng thái và giờ rời trang, nhưng không xem được màn hình.` : '';
             el('parentMonitor').dataset.device = activityOnly ? (phone ? 'phone' : 'tablet') : '';
             el('parentFloating').hidden = activityOnly;
             if(activityOnly)window.OTParentFloating?.close();
         }
-        const screen = activityOnly ? null : data.screen;
-        const box = el('demoAttention'); box.hidden = false; box.dataset.level = data.mode === 'left' || (!['paused','waiting'].includes(data.mode) && screen?.state === 'stopped') ? 'urgent' : data.mode === 'away' ? 'active' : data.connected === false ? 'waiting' : data.level;
+        const screen = activityOnly || data.mode === 'left' ? null : data.screen;
+        const mobileAway = activityOnly && data.mode === 'away';
+        const mobileLost = activityOnly && data.mode === 'disconnected';
+        const urgent = mobileAway || mobileLost || data.mode === 'left' || screen?.state === 'stopped';
+        const box = el('demoAttention');
+        box.hidden = false;
+        box.dataset.level = urgent ? 'urgent' : data.mode === 'away' ? 'active' : data.connected === false ? 'waiting' : data.level;
         const message = data.mode === 'paused' ? 'Con đang học trên lớp.'
             : data.mode === 'waiting' ? 'Con chưa đăng nhập.'
-            : data.mode === 'left' ? 'Con đã thoát phiên ôn tập.'
+            : data.mode === 'left' ? 'Con đã thoát khỏi trang web ôn tập.'
+            : mobileLost ? 'Mất tín hiệu từ thiết bị của con. Có thể con đã thoát trang hoặc thiết bị mất mạng.'
+            : mobileAway ? 'Con đã rời tab ôn tập. Có thể con đã chuyển ứng dụng, đổi tab hoặc khóa màn hình.'
             : data.mode === 'away' ? 'Tab ôn tập đang ở chế độ nền. Phiên học vẫn được giữ.'
             : data.connected === false || data.mode === 'disconnected' ? 'Chưa nhận được tín hiệu kết nối. Chưa xác nhận con đã thoát.'
             : 'Con đang ở trang ôn tập.';
         el('demoAttentionMessage').textContent = message;
-        el('demoAttentionClock').textContent = data.connected === false && data.mode !== 'left' && data.disconnectedAt != null ? `Từ ${clock(data.disconnectedAt)}` : data.mode === 'active' && data.returnedAt
+        el('demoAttentionClock').textContent = data.connected === false && data.mode === 'disconnected' && data.disconnectedAt != null ? `Từ ${clock(data.disconnectedAt)}` : data.mode === 'active' && data.returnedAt
             ? `Quay lại ${clock(data.returnedAt)}`
-            : data.priorToLogin ? '' : ['away', 'disconnected', 'left'].includes(data.mode) && data.since != null ? `Từ ${clock(data.since)}` : '';
+            : data.priorToLogin ? 'Trước khi cha mẹ đăng nhập' : ['away', 'disconnected', 'left'].includes(data.mode) && data.since != null ? `Từ ${clock(data.since)}` : '';
         const screenRow = el('screenSharingStatus');
         if (screenRow) {
             screenRow.hidden = activityOnly || !screen || ['paused', 'waiting'].includes(data.mode);
@@ -69,7 +77,11 @@
         }
         renderHistory(data);
         const key = [data.mode, data.level, data.since, data.returnedAt, screen?.state, screen?.since].join(':');
-        if (key !== lastSound && (data.mode === 'left' || screen?.state === 'stopped')) beep();
+        if (typeof acknowledge === 'function') acknowledge(true);
+        // Several events may describe a single departure. Sound only once for that transition.
+        const sameExit = activityOnly && data.mode === 'left' && ['away','disconnected'].includes(previous?.mode)
+            && previous.since != null && data.since - previous.since <= 3000;
+        if (urgent && !sameExit && key !== lastSound && !data.priorToLogin) beep();
         lastSound = key;
     }
     function reset() {state = null; lastSound = ''; el('demoAttention').hidden = true; el('demoHistory').hidden = true;if(el('tabletNotice')){el('tabletNotice').hidden=true;el('parentMonitor').dataset.device='';el('parentFloating').hidden=false;} el('demoHistoryRows').replaceChildren();if(el('screenSharingStatus'))el('screenSharingStatus').hidden=true;}

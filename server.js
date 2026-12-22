@@ -4609,6 +4609,7 @@ const teacherLoginTokens = new Map();
 require("./lib/scan")(app, { db, teacherTokens: teacherLoginTokens });
 require("./lib/student-default-tabs")(app, { db, teacherTokens: teacherLoginTokens, adminTokens:adminLoginTokens });
 const revisionModule = require("./lib/ot")(app, { db, teacherTokens: teacherLoginTokens, io,
+    recordParentActivity: activityAnalytics.record,
     assertStudentTabAccess: (student, route) => studentTabAccess.assert(student, route),
     isParentViewingBlocked: (child, shareInClass) => {
         const teacherPresent = teachersByClass.has(normalizeClassCode(child.class_code));

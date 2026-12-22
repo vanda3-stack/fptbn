@@ -68,6 +68,16 @@ test('PH shows fixed timestamps and retained evidence, with no local countdown',
     handlers['study-status']({enabled:true,mode:'away',level:'warning',since,device:'iPad',screen:{state:'stopped',since},history:[]});
     assert.equal(elements.tabletNotice.hidden,false);assert.match(elements.tabletNotice.textContent,/máy tính bảng/);
     assert.equal(elements.parentMonitor.dataset.device,'tablet');assert.equal(elements.screenSharingStatus.hidden,true);assert.equal(elements.parentFloating.hidden,true);
+    assert.equal(elements.demoAttention.dataset.level,'urgent');
+    assert.match(elements.demoAttentionMessage.textContent,/rời tab ôn tập/);
+    handlers['study-status']({enabled:true,mode:'left',device:'iPad',since,connected:false,history:[]});
+    assert.equal(elements.demoAttentionMessage.textContent,'Con đã thoát khỏi trang web ôn tập.');
+    assert.match(elements.demoAttentionClock.textContent,/08:30:15/);
+    assert.doesNotMatch(elements.tabletNotice.textContent,/đang ôn tập/);
+    handlers['study-status']({enabled:true,mode:'disconnected',device:'iPhone',since,connected:false,history:[]});
+    assert.equal(elements.demoAttention.dataset.level,'urgent');
+    assert.match(elements.demoAttentionMessage.textContent,/Mất tín hiệu/);
+    assert.doesNotMatch(elements.demoAttentionMessage.textContent,/Con đã thoát khỏi/);
     handlers['study-status']({enabled:true,mode:'away',level:'warning',since,device:'Máy tính bảng Android',history:[]});assert.equal(elements.tabletNotice.hidden,false);
     for(const device of ['iPhone','Điện thoại Android','Điện thoại']) {
         handlers['study-status']({enabled:true,mode:'away',level:'warning',since,device,screen:{state:'stopped',since},history:[]});

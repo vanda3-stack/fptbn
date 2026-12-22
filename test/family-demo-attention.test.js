@@ -67,7 +67,7 @@ test('demo tablet establishes the family connection without requesting screen ca
     assert.equal(calls.length, 1); assert.equal(calls[0][0], 'connect'); assert.equal(calls[0][1], 'demo-token');
 });
 
-test('mobile visibility adapter sends ordered events and a durable hidden-page beacon without capturing', () => {
+test('mobile visibility adapter sends ordered events and a durable hidden-page beacon without capturing', async () => {
     const vm = require('node:vm'), fs = require('node:fs');
     const handlers = {}, events = {}, emitted = [], beacons = [], intervals = [], windowEvents = {};
     const elements = Object.fromEntries(['familyStart', 'familyStop', 'familyMessage'].map(id => [id, {}]));
@@ -88,10 +88,18 @@ test('mobile visibility adapter sends ordered events and a durable hidden-page b
     const previous = emitted.at(-1)[1].sequence;
     context.document.visibilityState = 'visible'; events.visibilitychange();
     assert(emitted.at(-1)[1].sequence > previous);
-    assert.equal(windowEvents.pagehide, undefined, 'a reload, navigation or close is not an authenticated exit');
+    windowEvents.pagehide();
+    const exit = emitted.at(-1)[1];
+    assert.equal(exit.visibility, 'page-exit');
+    context.document.visibilityState = 'hidden'; events.visibilitychange();
+    assert.equal(emitted.at(-1)[1], exit, 'a trailing visibilitychange cannot cancel pagehide');
+    assert.deepEqual(JSON.parse(await beacons.at(-1)[1].text()), {token:'demo-token',socketId:'demo-socket',...exit});
+    context.document.visibilityState = 'visible';
     socket.active = true; socket.connected = false;
     let reconnects = 0; socket.connect = () => reconnects++;
     windowEvents.pageshow();assert.equal(reconnects, 1);
+    socket.id=undefined;windowEvents.pagehide();
+    assert.equal(JSON.parse(await beacons.at(-1)[1].text()).socketId,'demo-socket');
     assert(!emitted.some(([name]) => name === 'stop'), 'leaving the page is not reported as an intentional screen stop');
     assert(!emitted.some(([name]) => name === 'start'), 'no nonexistent mobile video share');
 });
@@ -104,7 +112,8 @@ test('real Socket.IO broadcasts state to two parents and HTTP fallback rejects i
     app.use(express.json());
     // The bundled browser client cannot override User-Agent; emulate an iPad transport header.
     io.of('/ot-family').use((s,next)=>{s.handshake.headers['user-agent']='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Safari/605.1';next()});
-    const mounted = require('../lib/ot-family')(app, {io, db: {query: async () => [[child]]}, attentionHistory: require('../lib/family-attention-history')(), lookup: async () => child,
+    const activity = [];
+    const mounted = require('../lib/ot-family')(app, {io, recordParentActivity:actor=>activity.push(actor.role), db: {query: async () => [[child]]}, attentionHistory: require('../lib/family-attention-history')(), lookup: async () => child,
         authenticateStudent: async token => {if (token !== 'valid') throw Error('invalid');return child;}});
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     const url = 'http://127.0.0.1:' + server.address().port;
@@ -115,14 +124,18 @@ test('real Socket.IO broadcasts state to two parents and HTTP fallback rejects i
     });}
     async function connect(role, token) {
         const s = client(url + '/ot-family', {auth: {role, token,device:{maxTouchPoints:5}},extraHeaders:{'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Safari/605.1'}, transports: ['websocket'], autoConnect: false, reconnection: false});
-        sockets.push(s);s.on('study-status',d=>s.studyData=d); const ready = event(s, 'ready');s.connect();assert.equal((await ready).demoAttention, true);return s;
+        sockets.push(s);s.on('study-status',(d,ack)=>{s.studyData=d;ack?.(true)}); const ready = event(s, 'ready');s.connect();assert.equal((await ready).demoAttention, true);return s;
     }
     try {
-        const student = await connect('student', 'valid'), parents = [];
+        const parents = [];
         for (let i = 0; i < 2; i++) {
             const response = await fetch(url + '/api/ot/parent/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: 'demo9A3'})});
             parents.push(await connect('parent', (await response.json()).token));
         }
+        assert.deepEqual(activity,['parent_open','parent_open']);
+        const active=parents.map(s=>event(s,'study-status',d=>d.mode==='active'));
+        const student=await connect('student','valid');
+        await Promise.all(active);
         const hidden = parents.map(s => event(s, 'study-status', d => d.mode === 'away'));
         student.emit('study-visibility', {visibility: 'hidden', sequence: 1});
         const data = await Promise.all(hidden);assert(data.every(d => d.since === data[0].since));assert(data.every(d=>d.device==='iPad'));
@@ -130,9 +143,15 @@ test('real Socket.IO broadcasts state to two parents and HTTP fallback rejects i
         const post = (token,visibility='visible',sequence=2) => fetch(url + '/api/ot/demo-attention', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({token, socketId: student.id, visibility, sequence})});
         assert.equal((await post('invalid')).status, 403);assert.equal((await post('valid')).status, 204);
         await Promise.all(returned);
+        assert.deepEqual(activity,['parent_open','parent_open','parent_view','parent_view']);
+        const ready=event(parents[0],'ready');
+        parents[0].disconnect().connect();await ready;
+        assert.equal(activity.length,4);
+        assert.equal((await post('valid','page-exit',3)).status,204);
         const left=parents.map(s=>event(s,'study-status',d=>d.mode==='left'));
         mounted.revokeStudent('valid');
         assert((await Promise.all(left)).every(d=>d.level==='urgent'));
+        assert.equal(activity.length,4);
     } finally {for (const s of sockets) s.disconnect();mounted.close();await new Promise(r => io.close(r));server.close();}
 });
 
@@ -165,7 +184,7 @@ test('screen stop has its own timestamp, stays separate from tab status, and ign
  h.block(true);assert.equal(p.last.mode,'paused');assert.equal(p.last.screen,undefined);
 });
 
-test('only logout of the current session reports an exit, including after the transport disconnects',()=>{
+test('legacy left events are ignored and current logout reports an exit, including after the transport disconnects',()=>{
  const h=harness(),s=h.socket('s'),p=h.socket('p','parent');
  s.fire('study-visibility',{visibility:'hidden',sequence:1});h.advance(5000);
  assert.equal(h.tracker.reportHttp({token:s.data.token,socketId:s.id,visibility:'left',sequence:2}),true);
@@ -176,4 +195,38 @@ test('only logout of the current session reports an exit, including after the tr
  assert.equal(p.last.mode,'left');assert.equal(p.last.since,105000);assert.equal(p.last.history[0].kind,'left');
  const next=h.socket('next');next.fire('study-visibility',{visibility:'visible',sequence:1});assert.equal(p.last.mode,'active');
  next.fire('disconnect');assert.equal(p.last.mode,'disconnected');assert.equal(p.last.level,'waiting');
+});
+
+test('page exit survives a dropped socket, deduplicates both transports and closes on return', () => {
+    const h = harness(), p = h.socket('p','parent'), s = h.socket('s');
+    s.fire('study-visibility',{visibility:'hidden',sequence:1});
+    s.fire('disconnect');
+    const exit = {socketId:s.id,token:s.data.token,visibility:'page-exit',sequence:2};
+    assert.equal(h.tracker.reportHttp({...exit,token:'wrong'}),false);
+    assert.equal(h.tracker.reportHttp(exit),true);
+    h.advance(1500);
+    assert.notEqual(p.last.mode,'left');
+    h.tracker.reportHttp(exit);
+    h.advance(500);
+    assert.equal(p.last.mode,'left');
+    assert.equal(p.last.since,100000);
+    assert.deepEqual(p.last.history.map(r=>r.kind),['left']);
+    h.socket('back');
+    assert.equal(p.last.mode,'active');
+    assert.equal(p.last.history[0].durationMs,2000);
+    assert.equal(h.tracker.reportHttp(exit),false);
+});
+
+test('quick refresh cancels pending exit, class blocks alerts and network loss alone is inconclusive', () => {
+    const h = harness(), p = h.socket('p','parent'), a = h.socket('a');
+    a.fire('study-visibility',{visibility:'page-exit',sequence:1});
+    a.fire('disconnect');h.advance(500);
+    const b = h.socket('b');
+    h.advance(2500);
+    assert.equal(p.last.mode,'active');assert.equal(p.last.history.length,0);
+    b.fire('disconnect');h.advance(30000);assert.equal(p.last.mode,'disconnected');
+    h.block(true);const c = h.socket('c');
+    c.fire('study-visibility',{visibility:'page-exit',sequence:1});
+    h.advance(3000);
+    assert.equal(p.last.mode,'paused');assert.deepEqual(p.last.history,[]);
 });

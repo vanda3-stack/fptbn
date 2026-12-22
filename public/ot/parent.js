@@ -13,11 +13,22 @@
  function connect(token){socket?.disconnect();blocked=false;wanted=false;shareId=null;el('parentLogin').hidden=true;el('parentDashboard').hidden=false;el('parentLogout').hidden=false;status('Đang kết nối…');
   socket=io('/ot-family',OTFamilySocketOptions({role:'parent',token}));
   window.OTDemoAttention?.bind(socket);
+  let left=false;
+  function showExit(){
+   wanted=false;shareId=null;blank('Con đã thoát khỏi trang web ôn tập.');status('Đã ngừng theo dõi màn hình');
+  }
+  socket.on('study-status',data=>{
+   const wasLeft=left;
+   left=data.mode==='left';
+   if(left)showExit();
+   else if(wasLeft&&!blocked&&!shareId){blank('Đang chờ con chia sẻ màn hình.');status('Con chưa chia sẻ màn hình')}
+  });
   socket.on('ready',d=>{config=d.rtcConfig});
   socket.on('status',d=>{
    el('childName').textContent=d.studentName;el('childClass').textContent='Lớp '+d.classCode;
    blocked=d.blocked===true;
    if(blocked){wanted=false;shareId=null;blank(d.message||'Con đang học trên lớp, chức năng theo dõi của PH tạm dừng.');status('Con đang học trên lớp');return}
+   if(left&&!d.sharing){showExit();return}
    if(!d.sharing){wanted=false;shareId=null;blank('Đang chờ con chia sẻ màn hình.');status('Con chưa chia sẻ màn hình');return}
    if(shareId!==d.shareId){wanted=false;shareId=d.shareId;watch()}
   });
