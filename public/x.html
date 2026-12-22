@@ -1402,6 +1402,19 @@ function render(){
 }
 buttons.forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.rosterFilter;list.scrollTop=0;render()}));
 search.addEventListener("input",render);
+let departureVersion=0;
+function handleDeparture(event){
+    if(event?.leftAt && event.classCode===lastClass && lastClass===activeTeacherClass){
+        departureVersion++;
+        const student=students.find(s=>Number(s.id)===Number(event.studentId));
+        if(student){
+            Object.assign(student,{online:false,connectionPaused:false,paperActive:false,screenReady:false,
+                leftAt:event.leftAt,leaveReason:event.leaveReason});
+            render();
+        }
+    }
+    refresh();
+}
 async function refresh(){
     const cls=typeof activeTeacherClass!=="undefined"?activeTeacherClass:"";
     const token=typeof teacherLoginToken!=="undefined"?teacherLoginToken:"";
@@ -1409,6 +1422,7 @@ async function refresh(){
     if(loading){pending=true;return;}
     if(lastClass!==cls){students=[];lastClass=cls;filter=["EXAM","CLB"].includes(cls)?"all":"missing";search.value="";render()}
     loading=true;
+    const version=departureVersion;
     try{
         const response=await fetch("/api/teacher/class-roster?classCode="+encodeURIComponent(cls),{headers:{"x-teacher-token":token},cache:"no-store"});
         const data=await response.json().catch(()=>({success:false,message:"Máy chủ chưa trả dữ liệu hợp lệ"}));
@@ -1417,7 +1431,14 @@ async function refresh(){
             throw Error(data.message||"HTTP "+response.status);
         }
         if(lastClass!==cls||cls!==activeTeacherClass||token!==teacherLoginToken)return; // Ignore a response for a previously selected class.
+        if(version!==departureVersion)return; // Do not undo a departure with an older response.
         students=Array.isArray(data.students)?data.students:[];
+        // Repair a missed removal without touching a student's replacement socket.
+        for(const s of students){
+            if(stateOf(s)==="left" && s.leftSocketId && document.getElementById("student-"+s.leftSocketId)){
+                removeStudent(s.leftSocketId);
+            }
+        }
         status.textContent="Tự cập nhật mỗi 5 giây";
         render();
     }catch(e){status.textContent="Không tải được danh sách: "+e.message}finally{
@@ -1430,8 +1451,8 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&panel.cla
 if(typeof socket!=="undefined"){
     socket.on("teacher-ready",()=>{setTimeout(refresh,250)});
     socket.on("student-joined",refresh);
-    socket.on("student-left",refresh);
-    socket.on("student-removed",refresh);
+    socket.on("student-left",handleDeparture);
+    socket.on("student-removed",handleDeparture);
     socket.on("student-connection-paused",refresh);
     socket.on("student-paper",refresh);
     socket.on("student-list",refresh);

@@ -5026,19 +5026,14 @@ const resourceStore = resourceModule.createStore(path.join(__dirname, "data", "c
 const students = new Map();
 const classroomPresence = require("./lib/classroom-presence")(students, (event, id, student) => {
     const {resumeToken, paperActive, ...publicStudent} = student;
-    if (event === "student-paper" || event === "student-connection-paused") {
-        const code = student.classCode;
-        for (const viewer of code === "EXAM" ? examTeachers : [teachersByClass.get(code)]) {
-            const peer = io.sockets.sockets.get(viewer);
-            if (peer?.data.role === "teacher" && peer.data.classCode === code) {
-                peer.emit(event, {id, ...publicStudent, paperActive:paperActive === true});
-            }
+    const code = student.classCode;
+    for (const viewer of code === "EXAM" ? examTeachers : [teachersByClass.get(code)]) {
+        const peer = io.sockets.sockets.get(viewer);
+        if (peer?.data.role === "teacher" && peer.data.classCode === code) {
+            peer.emit(event, {id, ...publicStudent, paperActive:!student.leftAt && paperActive === true});
         }
-        if (event === "student-paper") return;
-    } else {
-        io.to(getClassRoom(student.classCode)).emit(event, {id, ...publicStudent});
     }
-    revisionModule.refreshFamilyAccess();
+    if (event !== "student-paper") revisionModule.refreshFamilyAccess();
 });
 app.post("/api/student/paper-presence", (req, res) => {
     const {socketId, resumeToken, active, sequence} = req.body || {};
@@ -5051,12 +5046,15 @@ app.post("/api/student/paper-presence", (req, res) => {
     if (!result) return res.sendStatus(204);
     res.json(result);
 });
-// Closing a page may reach the server just before or after its transport stops.
-app.post("/api/student/page-exit", (req, res) => {
-    const {socketId, resumeToken} = req.body || {};
+// The socket and beacon can arrive in either order, even after transport loss.
+function finishStudentPage(socketId, resumeToken) {
     if (typeof socketId === "string" && classroomPresence.pageExit(socketId, resumeToken)) {
         io.sockets.sockets.get(socketId)?.disconnect(true);
     }
+}
+app.post("/api/student/page-exit", (req, res) => {
+    const {socketId, resumeToken} = req.body || {};
+    finishStudentPage(socketId, resumeToken);
     res.sendStatus(204);
 });
 const teachersByClass = new Map();
@@ -5429,6 +5427,10 @@ io.on(
             }
         );
 
+
+        socket.on("student-page-exit", token => {
+            if (socket.data.role === "student") finishStudentPage(socket.id, token);
+        });
 
         // =============================================
         // STUDENT JOIN

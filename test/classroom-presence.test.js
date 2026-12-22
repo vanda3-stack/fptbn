@@ -160,3 +160,45 @@ test('hidden, reordered or late paper reports cannot resurrect a closed or repla
     assert.equal(events.at(-1)[0], 'student-removed');
     assert.equal(exits().get(42).leaveReason, 'page');
 });
+
+test('socket plus beacon on page exit produce one removal and one dated roster entry', () => {
+    const {tracker, exits, events, timers} = lesson();
+    tracker.paperReport('old','private',true,1);
+    assert.equal(tracker.pageExit('old','private'), true);
+    tracker.disconnect('old','server namespace disconnect');
+    assert.equal(tracker.pageExit('old','private'), false);
+    assert.equal(timers.size, 0);
+    assert.equal(exits().size, 1);
+    assert.equal(exits().get(42).leftSocketId, 'old');
+    assert.equal(exits().get(42).leaveReason, 'page');
+    assert.equal(events.filter(([event])=>event==='student-removed').length, 1);
+});
+
+test('silent transport close allows recovery, then records a timeout instead of a confirmed page exit', () => {
+    const {tracker, exits, students, timers} = lesson();
+    tracker.disconnect('old','transport close');
+    const [{fn, delay}] = timers.values();
+    assert.equal(delay,40000);
+    assert(students.has('old'));
+    assert.equal(exits().size,0);
+    fn();
+    assert(!students.has('old'));
+    assert.equal(exits().get(42).leaveReason,'timeout');
+    assert.equal(exits().get(42).leftSocketId,'old');
+});
+
+test('a suspended paper viewer refreshes the cleanup timer until the page actually closes', () => {
+    const {tracker, exits, timers} = lesson();
+    tracker.disconnect('old','transport close');
+    const [cleanup] = timers.keys();
+    let refreshed = 0;
+    cleanup.refresh = () => { refreshed++; };
+    tracker.paperReport('old','private',true,1);
+    tracker.paperReport('old','private',true,2);
+    tracker.paperReport('old','private',false,3);
+    assert.equal(refreshed,2);
+    assert.equal(exits().size,0);
+    tracker.pageExit('old','private');
+    assert.equal(timers.size,0);
+    assert.equal(exits().get(42).leaveReason,'page');
+});

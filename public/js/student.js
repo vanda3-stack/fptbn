@@ -81,15 +81,36 @@ let studentSchoolYear = "";
 let joinedClass = false;
 let studentResumeToken = "";
 let confirmedClassSocket = "";
-// A hidden tab or a cancelled beforeunload prompt is not an exit.
+let leftClassPage = false;
+// pagehide is a committed navigation, including entry into the back/forward
+// cache. Switching tabs and cancelling beforeunload must keep the class open.
 window.addEventListener("pagehide", event => {
-    if (event.persisted || !joinedClass || !confirmedClassSocket || !studentResumeToken) return;
+    if (!joinedClass || leftClassPage) return;
+    leftClassPage = true;
+    joinedClass = false;
+    if (event.persisted) {
+        screenStream?.getTracks().forEach(track => track.stop());
+        window.FPTBNFamilySession?.stop();
+    }
+    // Either signal may be dropped during teardown. Never queue an exit
+    // to send on another socket after a reconnect.
+    if (socket.connected) {
+        if (socket.id === confirmedClassSocket && studentResumeToken) {
+            socket.emit("student-page-exit", studentResumeToken);
+        } else {
+            socket.disconnect();
+        }
+    }
+    if (!confirmedClassSocket || !studentResumeToken) return;
     const url = "/api/student/page-exit";
     const body = JSON.stringify({socketId:confirmedClassSocket, resumeToken:studentResumeToken});
     try {
         if (navigator.sendBeacon?.(url,new Blob([body],{type:"application/json"}))) return;
     } catch {}
     fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body,keepalive:true}).catch(()=>{});
+});
+window.addEventListener("pageshow", event => {
+    if (event.persisted && leftClassPage) location.reload();
 });
 let classroomViewOnly = false;
 
