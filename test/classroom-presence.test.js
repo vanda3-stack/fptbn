@@ -45,3 +45,78 @@ test('unconfirmed closure expires quietly; explicit logout sends a leave alert',
     assert.deepEqual(explicit.events, [['student-left', 'old']]);
     assert.equal(explicit.timers.size, 0);
 });
+
+function lesson(classCode = '9A3') {
+    const env = setup();
+    const login = {teacherId:7};
+    Object.assign(env.student, {classCode, studentId:42, resumeToken:'private', device:'iPad'});
+    env.tracker.openRoster(classCode, 'teacher', login);
+    return {...env, login, exits:()=>env.tracker.recent(classCode, login)};
+}
+
+test('page exit requires the original socket and token, even after a transport close', () => {
+    const {tracker, students, events, timers, exits} = lesson();
+    tracker.disconnect('old', 'transport close');
+    const [{fn}] = timers.values();
+    for (const token of [undefined, '', 'incorrect', ['private']]) {
+        assert.equal(tracker.pageExit('old', token), false);
+    }
+    assert.equal(exits().size, 0);
+    assert(students.has('old'));
+    assert.equal(tracker.pageExit('old', 'private'), true);
+    assert.equal(timers.size, 0);
+    assert.equal(students.size, 0);
+    assert.equal(exits().get(42).leaveReason, 'page');
+    assert.equal(exits().get(42).device, 'iPad');
+    assert(exits().get(42).leftAt > 0);
+    assert(!('resumeToken' in exits().get(42)));
+    students.set('new', {studentId:42, classCode:'9A3', resumeToken:'private'});
+    tracker.joined('9A3', '42');
+    assert.equal(tracker.pageExit('old', 'private'), false);
+    fn();
+    assert.equal(exits().size, 0);
+    assert(students.has('new'));
+    assert.deepEqual(events.map(e=>e[0]), ['student-connection-paused','student-removed']);
+});
+
+test('recent departures belong only to the active lesson and its authenticated viewers', () => {
+    const {tracker, login, exits} = lesson();
+    tracker.disconnect('old', 'client namespace disconnect');
+    assert.equal(exits().get(42).leaveReason, 'logout');
+    assert.equal(tracker.recent('9A3', {...login}).size, 0);
+    assert.equal(tracker.recent('9A4', login).size, 0);
+    tracker.closeRoster('9A3', 'teacher');
+    assert.equal(exits().size, 0);
+    tracker.openRoster('9A3', 'reconnected', login);
+    assert.equal(exits().size, 1);
+    tracker.closeRoster('9A3', 'reconnected', true);
+    tracker.openRoster('9A3', 'next', login);
+    assert.equal(exits().size, 0);
+});
+
+test('a temporary disconnect becomes a timeout only when the retention period expires', () => {
+    const {tracker, timers, exits} = lesson();
+    tracker.disconnect('old', 'ping timeout');
+    assert.equal(exits().size, 0);
+    const [{fn}] = timers.values();
+    fn();
+    assert.equal(exits().get(42).leaveReason, 'timeout');
+});
+
+test('exam exits stay visible to other active proctors until the last one ends the lesson', () => {
+    const {student, tracker, exits} = lesson('EXAM');
+    const other = {teacherId:8};
+    Object.assign(student, {name:'HS', originalClassCode:'9A3', studentCode:'FBN00042'});
+    tracker.openRoster('EXAM', 'second', other);
+    tracker.pageExit('old', 'private');
+    tracker.closeRoster('EXAM','teacher',true);
+    assert.equal(exits().size, 0);
+    const exit = tracker.recent('EXAM', other).get(42);
+    assert.equal(exit.original_class, '9A3');
+    assert.equal(exit.student_code, 'FBN00042');
+    assert.equal(exit.id, 42);
+    assert(!('resumeToken' in exit));
+    tracker.closeRoster('EXAM','second',true);
+    tracker.openRoster('EXAM','third',other);
+    assert.equal(tracker.recent('EXAM', other).size, 0);
+});

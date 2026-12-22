@@ -4768,10 +4768,15 @@ app.get("/api/teacher/class-roster", async (req, res) => {
         const classCode = normalizeClassCode(req.query.classCode);
         if (!token || !teacherLoginTokens.has(token)) return res.status(401).json({success:false,message:"Phiên giáo viên không hợp lệ"});
         if (!classCode) return res.status(400).json({success:false,message:"Thiếu mã lớp"});
+        const login = teacherLoginTokens.get(token);
         if (classCode === "EXAM" || classCode === "CLB") {
             const roomStudents = Array.from(students.values())
                 .filter(x => x.classCode === classCode)
                 .map(x => ({id:x.studentId,student_code:x.studentCode,full_name:x.name,original_class:x.originalClassCode || "",online:x.connectionPaused !== true,connectionPaused:x.connectionPaused === true,screenReady:x.screenReady === true,device:x.device || ""}));
+            const present = new Set(roomStudents.map(s => Number(s.id)));
+            for (const [id, exit] of classroomPresence.recent(classCode, login)) {
+                if (!present.has(id)) roomStudents.push({...exit,online:false,connectionPaused:false,screenReady:false});
+            }
             return res.json({success:true,students:roomStudents});
         }
 
@@ -4785,8 +4790,11 @@ app.get("/api/teacher/class-roster", async (req, res) => {
             [classes[0].id]
         );
         const classSessions = new Map(getStudentList(classCode).map(x => [Number(x.studentId), x]));
+        const exits = classroomPresence.recent(classCode, login);
         res.json({success:true,students:rosterStudents.map(x => {
             const session = classSessions.get(Number(x.id));
+            const exit = !session && exits.get(Number(x.id));
+            if (exit) return {...x, ...exit, online:false, connectionPaused:false, screenReady:false};
             return {...x, online: Boolean(session && !session.connectionPaused), connectionPaused: session?.connectionPaused === true, screenReady: session?.screenReady === true, device: session?.device || ""};
         })});
     } catch (error) {
@@ -5013,6 +5021,14 @@ const classroomPresence = require("./lib/classroom-presence")(students, (event, 
     const {resumeToken, ...publicStudent} = student;
     io.to(getClassRoom(student.classCode)).emit(event, {id, ...publicStudent});
     revisionModule.refreshFamilyAccess();
+});
+// Closing a page may reach the server just before or after its transport stops.
+app.post("/api/student/page-exit", (req, res) => {
+    const {socketId, resumeToken} = req.body || {};
+    if (typeof socketId === "string" && classroomPresence.pageExit(socketId, resumeToken)) {
+        io.sockets.sockets.get(socketId)?.disconnect(true);
+    }
+    res.sendStatus(204);
 });
 const teachersByClass = new Map();
 // EXAM allows multiple independent teacher viewers; normal classes remain single-teacher.
@@ -5253,6 +5269,8 @@ io.on(
                         return;
                     }
 
+                    // The teacher may have left while the class lookup was running.
+                    if (!socket.connected) return;
                     // Normal classes remain single-teacher. EXAM is a shared proctor room.
                     if (classCode !== "EXAM") {
                         const existingTeacherSocketId = teachersByClass.get(classCode);
@@ -5299,7 +5317,7 @@ io.on(
                     socket.join(
                         room
                     );
-
+                    classroomPresence.openRoster(classCode, socket.id, login);
 
                     if (classCode === "EXAM") {
                         examTeachers.add(socket.id);
@@ -5581,6 +5599,7 @@ io.on(
                     );
 
 
+                    classroomPresence.joined(classCode, dbStudent.student_id);
                     revisionModule.refreshFamilyAccess();
                     classroomUsage.sample();
                     console.log(
@@ -6136,6 +6155,7 @@ io.on(
                         io.to(getClassRoom("EXAM")).emit("class-resources", []);
                     }
                     examTeachers.delete(socket.id);
+                    classroomPresence.closeRoster("EXAM",socket.id,true);
                     revisionModule.refreshFamilyAccess();
                     socket.leave(getClassRoom("EXAM"));
                     socket.data.classCode = null;
@@ -6194,6 +6214,7 @@ io.on(
                 teachersByClass.delete(
                     classCode
                 );
+                classroomPresence.closeRoster(classCode,socket.id,true);
                 classroomUsage.finish(classCode);
                 revisionModule.refreshFamilyAccess();
 
@@ -6225,6 +6246,7 @@ io.on(
                     socket.data.role ===
                     "teacher"
                 ) {
+                    classroomPresence.closeRoster(socket.data.classCode,socket.id);
                     // Other EXAM proctors and students stay online when one teacher disconnects.
                     if (socket.data.classCode === "EXAM") {
                         examTeachers.delete(socket.id);

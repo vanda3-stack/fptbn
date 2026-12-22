@@ -18,13 +18,13 @@ test('device labels distinguish iPad desktop mode, phones and Android tablets wi
     assert.equal(identify({'user-agent': 'Macintosh'}, {maxTouchPoints: 9999}), '');
 });
 
-function roster({exam = false, token = 'valid'} = {}) {
+function roster({exam = false, token = 'valid', exits = new Map()} = {}) {
     const source = fs.readFileSync('server.js', 'utf8');
     const start = source.indexOf('app.get("/api/teacher/class-roster"');
     const end = source.indexOf('app.get("/api/teacher/classes"', start);
     let handler, result, code = 200;
     const context = {app: {get: (_path, fn) => handler = fn},
-        teacherLoginTokens: new Map([['valid', {}]]), normalizeClassCode: value => value,
+        classroomPresence: {recent:()=>exits}, teacherLoginTokens: new Map([['valid', {}]]), normalizeClassCode: value => value,
         students: new Map([
             ['exam', {studentId: 1, studentCode: 'FBN12345', name: 'HS', classCode: 'EXAM', device: 'iPad'}],
             ['exam-paused', {studentId: 2, classCode: 'EXAM', device: 'iPhone', connectionPaused: true}],
@@ -56,4 +56,20 @@ test('exam roster includes device hints and still requires a teacher session', a
     assert.equal(result.students[1].online, false);
     assert.equal(result.students[1].connectionPaused, true);
     assert.equal((await roster({token: ''})).code, 401);
+});
+
+test('roster returns the latest departure only for absent students and does not duplicate mixed-room entries', async () => {
+    const exit = {leftAt:123456789, leaveReason:'page', device:'iPhone'};
+    const exits = new Map([[1, exit], [2, exit], [3, {...exit, id:3, full_name:'HS 3'}]]);
+    const {result} = await roster({exits});
+    assert.equal(result.students.length, 2);
+    assert.equal(result.students[0].leftAt, undefined);
+    assert.equal(result.students[0].connectionPaused, true);
+    assert.equal(result.students[1].leftAt, exit.leftAt);
+    assert.equal(result.students[1].online, false);
+    assert.equal(result.students[1].device, 'iPhone');
+    const exam = (await roster({exam:true, exits})).result;
+    assert.deepEqual(Array.from(exam.students, s=>s.id), [1,2,3]);
+    assert.equal(exam.students[2].leaveReason, 'page');
+    assert.equal((await roster({exits, token:'invalid'})).code, 401);
 });

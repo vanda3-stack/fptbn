@@ -80,6 +80,17 @@ let studentSchoolYear = "";
 
 let joinedClass = false;
 let studentResumeToken = "";
+let confirmedClassSocket = "";
+// A hidden tab or a cancelled beforeunload prompt is not an exit.
+window.addEventListener("pagehide", event => {
+    if (event.persisted || !joinedClass || !confirmedClassSocket || !studentResumeToken) return;
+    const url = "/api/student/page-exit";
+    const body = JSON.stringify({socketId:confirmedClassSocket, resumeToken:studentResumeToken});
+    try {
+        if (navigator.sendBeacon?.(url,new Blob([body],{type:"application/json"}))) return;
+    } catch {}
+    fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body,keepalive:true}).catch(()=>{});
+});
 let classroomViewOnly = false;
 
 function canJoinWithoutScreenSharing() {
@@ -1405,7 +1416,10 @@ socket.on(
             return;
         }
 
-        if (typeof info?.resumeToken === "string") studentResumeToken = info.resumeToken;
+        if (typeof info?.resumeToken === "string") {
+            studentResumeToken = info.resumeToken;
+            confirmedClassSocket = socket.id;
+        }
         if (info?.tabAccess) window.dispatchEvent(new CustomEvent("student-tab-access", {detail:info.tabAccess}));
 
         window.dispatchEvent(new CustomEvent("student-portal-access", {detail: Boolean(classroomViewOnly || screenStream?.active)}));

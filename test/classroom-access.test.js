@@ -140,7 +140,7 @@ function socketHandler(policy, beforeLookup = () => {}, {students=new Map(), soc
     vm.runInNewContext(source.slice(start,end), {socket,students,clbRoom,canResumeClass,crypto,classroomAccess:policy,studentTabAccess:require('../lib/student-tab-access').createController(),
         db:{execute:async () => {beforeLookup();return [[{student_id:1,student_code:'FBN12345',full_name:'HS test',class_code:'9A3',class_id:10,...enrolment}]];}},
         normalizeClassCode:s=>String(s).trim().toUpperCase(),getClassRoom:code=>'class:'+code,
-        classroomUsage:{sample(){}},classroomPresence:{remove:id=>students.delete(id)},io:{sockets:{sockets}},revisionModule:{refreshFamilyAccess(){}},identifyStudentDevice:()=> 'desktop',
+        classroomUsage:{sample(){}},classroomPresence:{remove:id=>students.delete(id),joined(){}},io:{sockets:{sockets}},revisionModule:{refreshFamilyAccess(){}},identifyStudentDevice:()=> 'desktop',
         examTeachers:new Set(),teachersByClass:new Map(),console:{log(){},error(){}}});
     return {socket,students,events,rooms,join:body => handler({studentId:1,...body})};
 }
