@@ -50,18 +50,23 @@
   const priorities={none:0,low:1,met:2};
   return data.rows.map(assess).sort((a,b)=>priorities[a.state]-priorities[b.state]||a.attempts-b.attempts||a.full_name.localeCompare(b.full_name,'vi'));
  }
+ const searchKey=value=>String(value??'').toLowerCase().normalize('NFD')
+  .replace(/\p{M}/gu,'').replace(/đ/g,'d').replace(/\s+/g,' ').trim();
+ $('studentSearch').oninput=render;
  function render() {
   if (!data) return;
   $('title').textContent = data.title;
   $('scope').textContent = 'Lớp '+data.class_code;
-  const rows=selectedRows();
-  $('summary').innerHTML = `<span><b>${rows.length}</b> học sinh</span><span><b>${rows.filter(r=>r.state==='none').length}</b> chưa ôn</span><span><b>${rows.filter(r=>r.state==='low').length}</b> ôn ít</span>`;
-  $('count').textContent = 'Danh sách toàn lớp · HS cần nhắc xếp trước · Mốc nhắc: 10 lượt/phần';
-  const questions=rows[0]?.question_scores||[];
+  const all=selectedRows();
+  const query=searchKey($('studentSearch').value);
+  const rows=query?all.filter(r=>searchKey(r.full_name).includes(query)||searchKey(r.student_code).includes(query)):all;
+  $('summary').innerHTML = `<span><b>${all.length}</b> học sinh</span><span><b>${all.filter(r=>r.state==='none').length}</b> chưa ôn</span><span><b>${all.filter(r=>r.state==='low').length}</b> ôn ít</span>`;
+  $('count').textContent = query?rows.length+'/'+all.length+' học sinh':'';
+  const questions=all[0]?.question_scores||[];
   const header=$('reportHead');if(header){header.innerHTML='<th>Học sinh</th><th>Cần nhắc</th><th>Điểm TN</th>'+questions.map(q=>`<th>TL câu ${q.number}</th>`).join('');
    const table=header.closest('table');if(table){table.classList.add('gvcn-mobile-table');table.style.setProperty('--gvcn-score-columns',String(questions.length+1));header.querySelectorAll('th').forEach(th=>th.style.removeProperty('width'));}
   }
-  $('rows').innerHTML = rows.map(r=>`<tr><td title="${escape(r.student_code+' · Ôn gần nhất: '+date(r.last_practice))}"><strong>${escape(r.full_name)}</strong><small>${escape(r.student_code)}</small></td><td title="${escape(r.label)}"><span class="gvcn-state gvcn-state-full ${r.state}">${escape(r.label)}</span><small class="gvcn-attempts-full">TN: ${r.quiz} lượt${(r.question_scores||[]).map(q=>' · Câu '+q.number+': '+q.attempts+' lượt').join('')}</small><span class="gvcn-state-mobile ${r.state}" style="display:none">${escape(r.label)}</span></td><td class="gvcn-score-row-title">Điểm kết quả ôn tập</td><td class="gvcn-number" data-label="TN"><span class="gvcn-score-heading">TN <small>${r.quiz} lượt</small></span><strong>${score(r.latest_quiz_score)}</strong></td>${(r.question_scores||[]).map(q=>`<td class="gvcn-number" data-label="TL ${q.number}"><span class="gvcn-score-heading">TL${q.number} <small>${Math.max(0,Number(q.attempts)||0)} lượt</small></span><strong>${score(q.score)}</strong></td>`).join('')}</tr>`).join('') || '<tr><td colspan="6">Chưa có học sinh trong lớp.</td></tr>';
+  $('rows').innerHTML = rows.map(r=>`<tr><td title="${escape(r.student_code+' · Ôn gần nhất: '+date(r.last_practice))}"><strong>${escape(r.full_name)}</strong><small>${escape(r.student_code)}</small></td><td title="${escape(r.label)}"><span class="gvcn-state gvcn-state-full ${r.state}">${escape(r.label)}</span><small class="gvcn-attempts-full">TN: ${r.quiz} lượt${(r.question_scores||[]).map(q=>' · Câu '+q.number+': '+q.attempts+' lượt').join('')}</small><span class="gvcn-state-mobile ${r.state}" style="display:none">${escape(r.label)}</span></td><td class="gvcn-score-row-title">Điểm kết quả ôn tập</td><td class="gvcn-number" data-label="TN"><span class="gvcn-score-heading">TN <small>${r.quiz} lượt</small></span><strong>${score(r.latest_quiz_score)}</strong></td>${(r.question_scores||[]).map(q=>`<td class="gvcn-number" data-label="TL ${q.number}"><span class="gvcn-score-heading">TL${q.number} <small>${Math.max(0,Number(q.attempts)||0)} lượt</small></span><strong>${score(q.score)}</strong></td>`).join('')}</tr>`).join('') || '<tr><td colspan="6">'+(query?'Không tìm thấy học sinh phù hợp.':'Chưa có học sinh trong lớp.')+'</td></tr>';
   $('report').hidden = false;
  }
  async function refresh() {
@@ -72,7 +77,7 @@
    const response = await fetch('/api/ot/shared-report', {headers:{Authorization:'Bearer '+capability}, cache:'no-store'});
    let result; try {result = await response.json();} catch {throw Error('Máy chủ chưa sẵn sàng. Vui lòng cập nhật lại.');}
    if (!response.ok || !result.success) {
-    if ([401,403,404].includes(response.status)) {stopped = true; data = null; $('report').hidden = true; $('rows').textContent = ''; $('summary').textContent = ''; $('scope').textContent = ''; $('title').textContent = 'Báo cáo không còn khả dụng';}
+    if ([401,403,404].includes(response.status)) {stopped = true; data = null; $('studentSearch').value=''; $('count').textContent=''; $('report').hidden = true; $('rows').textContent = ''; $('summary').textContent = ''; $('scope').textContent = ''; $('title').textContent = 'Báo cáo không còn khả dụng';}
     throw Error(result.message || 'Chưa thể cập nhật báo cáo.');
    }
    data = result; render(); $('status').textContent = 'Cập nhật: '+date(data.updated_at);

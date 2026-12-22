@@ -28,8 +28,23 @@
   socket.on('connect_error',e=>{blank('Chưa kết nối được màn hình.');status(e.message);if(/hết hạn|xác thực|Mã HS/.test(e.message)){logout();el('parentError').textContent=e.message}});
   socket.on('family-error',text=>{logout();el('parentError').textContent=text});
  }
- OTCodes.bind(el('parentUsername'),true);
- el('parentForm').onsubmit=async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;el('parentError').textContent='';try{const code=OTCodes.middle(el('parentUsername').value,true);if(!/^\d{5}$/.test(code))throw Error('Vui lòng nhập đủ 5 chữ số của mã học sinh.');const response=await fetch('/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:OTCodes.full(code,true)})});const data=await response.json();if(!response.ok||!data.success)throw Error(data.message||'Không thể đăng nhập.');sessionStorage.setItem('ot-parent-token',data.token);connect(data.token)}catch(error){el('parentError').textContent=error.message}finally{button.disabled=false}};
+ el('parentForm').onsubmit=async event=>{
+  event.preventDefault();
+  const button=el('parentForm').querySelector('button[type=submit]');
+  if(button.disabled)return;
+  button.disabled=true;
+  el('parentError').textContent='';
+  try{
+   const username=el('parentUsername').value.trim();
+   if(!username)throw Error('Vui lòng nhập tài khoản phụ huynh.');
+   const response=await fetch('/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});
+   const data=await response.json();
+   if(!response.ok||!data.success)throw Error(data.message||'Không thể đăng nhập.');
+   el('parentUsername').value='';
+   sessionStorage.setItem('ot-parent-token',data.token);
+   connect(data.token);
+  }catch(error){el('parentError').textContent=error.message}finally{button.disabled=false}
+ };
  el('parentLogout').onclick=logout;
  el('parentReconnect').onclick=()=>{if(!socket)return;if(socket.connected)watch();else socket.connect()};
  function expand(){const stage=el('screenStage'),video=el('childScreen');if(blocked||(!video.srcObject&&el('childPreview').hidden))return;if(document.fullscreenElement===stage){document.exitFullscreen?.();return}if(stage.classList.contains('expanded')){stage.classList.remove('expanded');return}video.play().catch(()=>{});try{if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>stage.classList.add('expanded'));else if(!previewMode&&video.webkitEnterFullscreen)video.webkitEnterFullscreen();else stage.classList.add('expanded')}catch{stage.classList.add('expanded')}}
@@ -42,7 +57,5 @@
   try{const stats=await current.pc.getStats();if(blocked||peer!==current)return;for(const r of stats.values())if(r.type==='inbound-rtp'&&(r.kind==='video'||r.mediaType==='video')){const frames=r.framesDecoded||0;if(frames>lastFrames){lastFrames=frames;lastAt=Date.now();previewMode=false;clearTimeout(fallbackTimer);socket.emit('request-preview',false);el('childPreview').hidden=true;el('childScreen').hidden=false;el('screenPlaceholder').hidden=true;status('Đang xem màn hình trực tiếp')}if(!previewMode&&lastAt&&Date.now()-lastAt>20000)fallback()}}catch{}finally{checkBusy=false}
  },3000);
  window.addEventListener('pagehide',()=>{wanted=false;socket?.disconnect();blank('Đã ngừng xem.')});window.addEventListener('pageshow',event=>{if(event.persisted)socket?.connect()});
- const demo=new URLSearchParams(location.search).get('demo')==='20310';
- if(demo){el('parentUsername').value='20310';el('parentForm').requestSubmit(el('parentForm').querySelector('button[type=submit]'))}
- else {const token=sessionStorage.getItem('ot-parent-token');if(token)connect(token);}
+ {const token=sessionStorage.getItem('ot-parent-token');if(token)connect(token);}
 })();

@@ -54,6 +54,15 @@ test('reader filters zero/low activity, polls every minute and clears revoked re
  const flush=()=>new Promise(resolve=>setImmediate(resolve));await flush();
  assert.equal(el('report').hidden,false);assert(el('rows').innerHTML.includes('ZERO'));assert(el('rows').innerHTML.includes('HIGH'));assert(!el('rows').innerHTML.includes('rowgroup'));
  await el('copy').onclick();assert(copied.includes('Bình'));assert(!copied.includes('Cường'));assert(copied.includes('TN 1 lượt, TL 1 lượt'));assert(copied.includes('phần 3'));
+ const search=el('studentSearch'),summary=el('summary').innerHTML;
+ search.value=' BINH ';search.oninput();
+ assert.match(el('rows').innerHTML,/Bình/);assert.doesNotMatch(el('rows').innerHTML,/ZERO|HIGH/);
+ assert.equal(el('summary').innerHTML,summary);assert.equal(el('count').textContent,'1/3 học sinh');
+ await poll();assert.doesNotMatch(el('rows').innerHTML,/ZERO|HIGH/);
+ search.value='xyz';search.oninput();assert.match(el('rows').innerHTML,/Không tìm thấy/);
+ search.value='high';search.oninput();assert.match(el('rows').innerHTML,/Cường/);
+ await el('copy').onclick();assert(copied.includes('Bình'));
+ search.value='';search.oninput();assert.match(el('rows').innerHTML,/ZERO/);
  count=12;poll();await flush();await el('copy').onclick();assert(!copied.includes('Bình'));assert(el('rows').innerHTML.includes('LOW'));
  onlyQuiz=true;poll();await flush();await el('copy').onclick();assert(copied.includes('Bình'));assert(copied.includes('Chưa ôn: TL1'));
  assert.equal(requests[0].options.headers.Authorization,'Bearer '+'a'.repeat(64));assert(!requests[0].url.includes('a'.repeat(64)));

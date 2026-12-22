@@ -104,7 +104,7 @@ test('real Socket.IO broadcasts state to two parents and HTTP fallback rejects i
     app.use(express.json());
     // The bundled browser client cannot override User-Agent; emulate an iPad transport header.
     io.of('/ot-family').use((s,next)=>{s.handshake.headers['user-agent']='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Safari/605.1';next()});
-    const mounted = require('../lib/ot-family')(app, {io, attentionHistory: require('../lib/family-attention-history')(), lookup: async () => child,
+    const mounted = require('../lib/ot-family')(app, {io, db: {query: async () => [[child]]}, attentionHistory: require('../lib/family-attention-history')(), lookup: async () => child,
         authenticateStudent: async token => {if (token !== 'valid') throw Error('invalid');return child;}});
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     const url = 'http://127.0.0.1:' + server.address().port;
@@ -120,7 +120,7 @@ test('real Socket.IO broadcasts state to two parents and HTTP fallback rejects i
     try {
         const student = await connect('student', 'valid'), parents = [];
         for (let i = 0; i < 2; i++) {
-            const response = await fetch(url + '/api/ot/parent/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: 'FBN20310PH'})});
+            const response = await fetch(url + '/api/ot/parent/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: 'demo9A3'})});
             parents.push(await connect('parent', (await response.json()).token));
         }
         const hidden = parents.map(s => event(s, 'study-status', d => d.mode === 'away'));

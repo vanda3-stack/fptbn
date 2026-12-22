@@ -6,16 +6,16 @@ const pause=()=>new Promise(r=>setTimeout(r,60));
 test('family API and signaling bind parents to their child and revoke ended shares',async()=>{
  const app=express(),server=http.createServer(app),io=new Server(server);app.use(express.json());
  const children={FBN001:{id:1,student_code:'FBN001',full_name:'HS A',class_code:'9A3'},FBN002:{id:2,student_code:'FBN002',full_name:'HS B',class_code:'9A2'}};
- const db={query:async()=>{throw Error('Parent code access must not need a password table')}};
+ const db={query:async()=>[Object.values(children)]};
  const lookup=async code=>{if(!children[code])throw Object.assign(Error('Mã HS không hợp lệ'),{status:403});return children[code]};
  const mounted=require('../lib/ot-family')(app,{db,io,lookup,authenticateStudent:t=>lookup(t)});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port,sockets=[];
  const post=async(path,body,token)=>{const r=await fetch(url+'/api/ot/parent/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token||'')},body:JSON.stringify(body)});return {status:r.status,body:await r.json()}};
  async function connect(role,token){const s=client(url+'/ot-family',{auth:{role,token},transports:['websocket'],autoConnect:false,reconnection:false});sockets.push(s);const ready=event(s,'ready');s.connect();await ready;return s}
  try{
-  assert.equal((await post('login',{username:'FBN001'})).status,400);
-  assert.equal((await post('login',{username:'FBN999PH'})).status,401);
-  const a=await post('login',{username:'fbn001ph'}),b=await post('login',{username:'FBN002PH'});assert.equal(a.status,200);assert.equal(b.status,200);
+  assert.equal((await post('login',{username:'FBN001PH'})).status,400);
+  assert.equal((await post('login',{username:'ah9A2'})).status,401);
+  const a=await post('login',{username:'aH9a3'}),b=await post('login',{username:'bh9A2'});assert.equal(a.status,200);assert.equal(b.status,200);
   const invalid=client(url+'/ot-family',{auth:{role:'parent',token:'invalid'},transports:['websocket'],autoConnect:false,reconnection:false});sockets.push(invalid);const denied=event(invalid,'connect_error');invalid.connect();assert.match((await denied).message,/hết hạn/);
   const sa=await connect('student','FBN001'),sb=await connect('student','FBN002'),pa=await connect('parent',a.body.token),pb=await connect('parent',b.body.token);
   const states=[];pa.on('status',s=>states.push(s));const started=await new Promise(r=>sa.emit('start',r));await pause();assert.equal(states.at(-1).shareId,started.shareId);
@@ -54,11 +54,11 @@ test('teacher presence revokes active parent viewing and denies signaling and pr
  const app=express(),server=http.createServer(app),io=new Server(server);app.use(express.json());
  const child={id:1,student_code:'FBN12345',full_name:'HS',class_code:'9A3'};
  let teacherPresent=false;
- const mounted=require('../lib/ot-family')(app,{io,db:{},lookup:async code=>{assert.equal(code,child.student_code);return child},authenticateStudent:async()=>child,isParentViewingBlocked:()=>teacherPresent});
+ const mounted=require('../lib/ot-family')(app,{io,db:{query:async()=>[[child]]},lookup:async code=>{assert.equal(code,child.student_code);return child},authenticateStudent:async()=>child,isParentViewingBlocked:()=>teacherPresent});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port,sockets=[];
  async function connect(role,token){const s=client(url+'/ot-family',{auth:{role,token},transports:['websocket'],autoConnect:false,reconnection:false});sockets.push(s);const ready=event(s,'ready');s.connect();await ready;return s}
  try{
-  const response=await fetch(url+'/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'FBN12345PH'})});
+  const response=await fetch(url+'/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:'hs9a3'})});
   const login=await response.json(),student=await connect('student','student'),parent=await connect('parent',login.token);
   const started=await new Promise(r=>student.emit('start',r));
   const watching=event(parent,'watch');parent.emit('watch');await watching;
@@ -81,8 +81,8 @@ test('teacher presence revokes active parent viewing and denies signaling and pr
 
 test('every child including 20310 has two viewer slots; rejecting a third does not evict viewers and logout frees a slot', async () => {
  const app=express(),server=http.createServer(app),io=new Server(server);app.use(express.json());
- const lookup=async code=>({id:code==='FBN20310'?1:2,student_code:code,full_name:'HS',class_code:'9A3'});
- const mounted=require('../lib/ot-family')(app,{io,lookup,authenticateStudent:lookup,attentionHistory:()=>require('../lib/family-attention-history')()});
+ const lookup=async code=>({id:code==='FBN20310'?1:2,student_code:code,full_name:code==='FBN20310'?'Demo':'HS',class_code:'9A3'});
+ const mounted=require('../lib/ot-family')(app,{io,db:{query:async()=>[[await lookup('FBN20310'),await lookup('FBN12345')]]},lookup,authenticateStudent:lookup,attentionHistory:()=>require('../lib/family-attention-history')()});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port,sockets=[];
  const login=async username=>{const r=await fetch(url+'/api/ot/parent/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});assert.equal(r.status,200);return (await r.json()).token};
  const open=token=>{const s=client(url+'/ot-family',{auth:{role:'parent',token},transports:['websocket'],autoConnect:false,reconnection:false});sockets.push(s);return s};
@@ -90,7 +90,7 @@ test('every child including 20310 has two viewer slots; rejecting a third does n
   for(const code of ['FBN20310','FBN12345']) {
    const tokens=[],active=[];
    for(let i=0;i<3;i++) {
-    const token=await login(code+'PH'),s=open(token);tokens.push(token);
+    const token=await login(code==='FBN20310'?'demo9A3':'hs9A3'),s=open(token);tokens.push(token);
     const result=event(s,i<2?'ready':'family-error');s.connect();const message=await result;
     if(i===2)assert.match(message,/hai thiết bị/);else active.push(s);
    }
@@ -101,4 +101,40 @@ test('every child including 20310 has two viewer slots; rejecting a third does n
    assert(active[1].connected);assert(replacement.connected);
   }
  }finally{for(const s of sockets)s.disconnect();mounted.close();await new Promise(r=>io.close(r));server.close()}
+});
+
+test('Vietnamese parent usernames use current class, disambiguate names and reject stale matches', async t => {
+ const app=express(), server=http.createServer(app), io=new Server(server);
+ app.use(express.json());
+ const first={id:1,student_code:'FBN00001',full_name:'Đỗ Anh Văn',class_code:'9A3'};
+ const second={...first,id:2,student_code:'FBN00002',full_name:'Đinh An Văn'};
+ const rows=[first,{...second,class_code:'9A4'}];
+ const db={query:async(sql,args)=>{
+  assert.match(sql,/sy.is_current=1/);assert.match(sql,/c.is_active=1/);assert.match(sql,/s.is_active=1/);
+  return [rows.filter(row=>args[0].endsWith(row.class_code.toLowerCase()))];
+ }};
+ let stale=false;
+ const lookup=async code=>stale?{...first,class_code:'9A4'}:rows.find(row=>row.student_code===code);
+ const family=require('../lib/ot-family')(app,{db,io,lookup,attentionHistory:()=>require('../lib/family-attention-history')()});
+ t.after(()=>{family.close();io.close();server.close()});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ async function login(username){
+  const res=await fetch('http://127.0.0.1:'+server.address().port+'/api/ot/parent/login',{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username})});
+  const body=await res.json();
+  if(!res.ok){assert.equal(body.token,undefined);assert.equal(body.student,undefined)}
+  return {status:res.status,body};
+ }
+ assert.equal((await login(' Văn ĐA 9a3 ')).body.student.full_name,first.full_name);
+ assert.equal((await login('vanda9A4')).body.student.full_name,second.full_name);
+ assert.equal((await login('FBN00001PH')).status,400);
+ assert.equal((await login('vanda9A5')).status,401);
+ stale=true;assert.equal((await login('vanda9A3')).status,401);stale=false;
+ rows[1]=second;
+ assert.equal((await login('vanda9A3')).status,409);
+ assert.equal((await login('vanda9A3-00003')).status,401);
+ assert.equal((await login('vanda9A3-00002')).body.student.full_name,second.full_name);
+ for(let i=0;i<10;i++)assert.equal((await login('invalid9A1')).status,401);
+ assert.equal((await login('INVALID9a1')).status,429);
+ assert.equal((await login('vanda9a3-00001')).body.student.full_name,first.full_name);
 });

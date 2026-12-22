@@ -9,10 +9,19 @@ th:first-child{width:26%}th:nth-child(2),th:nth-child(3),th:nth-child(4),th:nth-
  .table-wrap{overflow-x:auto}table{table-layout:auto;min-width:760px!important}th{width:auto!important}th:first-child{min-width:150px}th:last-child{min-width:190px}
 th:first-child{width:24%!important}th:nth-child(2),th:nth-child(3){width:12%!important}th:last-child{width:52%!important}
 th{width:auto!important}th:last-child{width:40%!important;min-width:220px}
+.gvcn-search{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+#studentSearch{flex:1 1 240px;width:100%;min-width:0;margin:0;box-sizing:border-box;border-radius:10px;padding:11px 14px;font-size:16px;background:#101d31;color:#fff;border:1px solid #526b89}
+#studentSearch::placeholder{color:#b6cce5}
+#studentSearch:focus{outline:2px solid #60a5fa;outline-offset:2px}
+#count{margin:0;font-size:14px;color:#b6cce5}
 </style></head><body><header><strong>FPTBN MONITOR · Báo cáo GVCN</strong></header><main>
 <h1 id="title">Báo cáo ôn tập theo lớp</h1><p id="scope"></p><p id="status" role="status">Đang tải báo cáo…</p>
 <section id="report" class="card" hidden>
  <div class="gvcn-tools"><button id="refresh">Cập nhật</button><button id="copy">Sao chép thông báo</button></div>
- <div id="summary" class="gvcn-summary"></div><p id="count" hidden></p>
+ <div id="summary" class="gvcn-summary"></div>
+ <div class="gvcn-search">
+  <input type="search" id="studentSearch" placeholder="Tìm theo họ tên hoặc mã HS" aria-label="Tìm theo họ tên hoặc mã học sinh" aria-controls="rows" autocomplete="off" maxlength="100">
+  <span id="count" role="status"></span>
+ </div>
  <div class="table-wrap"><table><thead><tr id="reportHead"><th>Học sinh</th><th>Điểm TN</th><th>Điểm TL<br>/10</th><th>Cần nhắc</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p class="gvcn-help">Điểm TN: /10. Điểm TL: trung bình các câu tự viết, mỗi câu /10; câu chưa làm tính 0. Điểm tự động tham khảo.</p></section></main><script src="/ot/gvcn-report.js?v=20261028-single-scores"></script></body></html>
+<p class="gvcn-help">Điểm TN: /10. Điểm TL: trung bình các câu tự viết, mỗi câu /10; câu chưa làm tính 0. Điểm tự động tham khảo.</p></section></main><script src="/ot/gvcn-report.js?v=20261222-search"></script></body></html>
