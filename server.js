@@ -4769,10 +4769,17 @@ app.get("/api/teacher/class-roster", async (req, res) => {
         if (!token || !teacherLoginTokens.has(token)) return res.status(401).json({success:false,message:"Phiên giáo viên không hợp lệ"});
         if (!classCode) return res.status(400).json({success:false,message:"Thiếu mã lớp"});
         const login = teacherLoginTokens.get(token);
+        const canSeePaper = classroomPresence.isViewer(classCode, login);
+        const statusOf = session => {
+            const paperActive = canSeePaper && session?.paperActive === true;
+            const connectionPaused = session?.connectionPaused === true && !paperActive;
+            return {online:Boolean(session && !connectionPaused), connectionPaused, paperActive,
+                screenReady:session?.screenReady === true, device:session?.device || ""};
+        };
         if (classCode === "EXAM" || classCode === "CLB") {
             const roomStudents = Array.from(students.values())
                 .filter(x => x.classCode === classCode)
-                .map(x => ({id:x.studentId,student_code:x.studentCode,full_name:x.name,original_class:x.originalClassCode || "",online:x.connectionPaused !== true,connectionPaused:x.connectionPaused === true,screenReady:x.screenReady === true,device:x.device || ""}));
+                .map(x => ({id:x.studentId,student_code:x.studentCode,full_name:x.name,original_class:x.originalClassCode || "",...statusOf(x)}));
             const present = new Set(roomStudents.map(s => Number(s.id)));
             for (const [id, exit] of classroomPresence.recent(classCode, login)) {
                 if (!present.has(id)) roomStudents.push({...exit,online:false,connectionPaused:false,screenReady:false});
@@ -4795,7 +4802,7 @@ app.get("/api/teacher/class-roster", async (req, res) => {
             const session = classSessions.get(Number(x.id));
             const exit = !session && exits.get(Number(x.id));
             if (exit) return {...x, ...exit, online:false, connectionPaused:false, screenReady:false};
-            return {...x, online: Boolean(session && !session.connectionPaused), connectionPaused: session?.connectionPaused === true, screenReady: session?.screenReady === true, device: session?.device || ""};
+            return {...x, ...statusOf(session)};
         })});
     } catch (error) {
         console.error("CLASS ROSTER ERROR:",error);
@@ -5018,9 +5025,31 @@ const resourceStore = resourceModule.createStore(path.join(__dirname, "data", "c
 
 const students = new Map();
 const classroomPresence = require("./lib/classroom-presence")(students, (event, id, student) => {
-    const {resumeToken, ...publicStudent} = student;
-    io.to(getClassRoom(student.classCode)).emit(event, {id, ...publicStudent});
+    const {resumeToken, paperActive, ...publicStudent} = student;
+    if (event === "student-paper" || event === "student-connection-paused") {
+        const code = student.classCode;
+        for (const viewer of code === "EXAM" ? examTeachers : [teachersByClass.get(code)]) {
+            const peer = io.sockets.sockets.get(viewer);
+            if (peer?.data.role === "teacher" && peer.data.classCode === code) {
+                peer.emit(event, {id, ...publicStudent, paperActive:paperActive === true});
+            }
+        }
+        if (event === "student-paper") return;
+    } else {
+        io.to(getClassRoom(student.classCode)).emit(event, {id, ...publicStudent});
+    }
     revisionModule.refreshFamilyAccess();
+});
+app.post("/api/student/paper-presence", (req, res) => {
+    const {socketId, resumeToken, active, sequence} = req.body || {};
+    const student = students.get(socketId);
+    if (!student || student.resumeToken !== resumeToken || ["CLB", "EXAM"].includes(student.classCode)) {
+        return res.sendStatus(204);
+    }
+    const visible = active === true ? studentTabAccess.view(student.classCode).tabs.print : active;
+    const result = classroomPresence.paperReport(socketId, resumeToken, visible, sequence);
+    if (!result) return res.sendStatus(204);
+    res.json(result);
 });
 // Closing a page may reach the server just before or after its transport stops.
 app.post("/api/student/page-exit", (req, res) => {
@@ -5124,6 +5153,7 @@ function getStudentList(classCode) {
                     student.schoolYear,
 
                 device: student.device,
+                paperActive: student.paperActive === true,
                 connectionPaused: student.connectionPaused === true,
                 screenReady:
                     student.screenReady

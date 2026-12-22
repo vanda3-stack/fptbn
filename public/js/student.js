@@ -322,12 +322,68 @@ socket.on(
 
 
 // Safari can suspend reconnect timers while another tab is active.
+let lastResumeAttempt = -Infinity;
 function resumeClassConnection() {
-    if (joinedClass && !document.hidden && !socket.connected) socket.connect();
+    if (!joinedClass || document.hidden || socket.connected) return;
+    const now = performance.now();
+    if (now - lastResumeAttempt < 2000) return;
+    lastResumeAttempt = now;
+    socket.connect();
 }
 document.addEventListener("visibilitychange", resumeClassConnection);
 window.addEventListener("pageshow", resumeClassConnection);
 window.addEventListener("online", resumeClassConnection);
+
+// The document viewer runs inside this page. An HTTP check-in still works
+// when Safari has suspended the classroom socket but can load documents.
+if (document.getElementById("paperPanel")) {
+    let selected = false, sequence = 0;
+    async function reportPaper() {
+        const socketId = confirmedClassSocket;
+        if (!joinedClass || !socketId || !studentResumeToken) return;
+        const active = selected && !document.hidden;
+        const sent = ++sequence;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+            const response = await fetch("/api/student/paper-presence", {
+                method:"POST", headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({socketId, resumeToken:studentResumeToken, active, sequence:sent}),
+                signal:controller.signal, keepalive:!active
+            });
+            if (response.status !== 200 || !active) return;
+            const result = await response.json();
+            if (!result.reconnect || sent !== sequence || !joinedClass || !selected || document.hidden
+                || socketId !== confirmedClassSocket) return;
+            // A stale socket may still appear connected locally. Close only
+            // its transport so Socket.IO can resume with the existing token.
+            if (socket.connected && socket.id === socketId) socket.io.engine.close();
+            else resumeClassConnection();
+        } catch {
+            // Missing reports expire on the server. Never queue offline activity.
+        } finally { clearTimeout(timer); }
+    }
+    const refreshPaper = () => { if (selected) reportPaper(); };
+    window.addEventListener("paper-tab-show", () => { selected = true; reportPaper(); });
+    window.addEventListener("paper-tab-hidden", () => { selected = false; reportPaper(); });
+    document.addEventListener("visibilitychange", refreshPaper);
+    window.addEventListener("online", refreshPaper);
+    window.addEventListener("pageshow", refreshPaper);
+    socket.on("disconnect", reason => {
+        if (reason === "io server disconnect" || reason === "io client disconnect") {
+            selected = false;
+            return;
+        }
+        refreshPaper();
+    });
+    socket.on("class-info", () => queueMicrotask(refreshPaper));
+    setInterval(() => {
+        if (selected && !document.hidden) {
+            resumeClassConnection();
+            reportPaper();
+        }
+    }, 15000);
+}
 
 
 // =====================================================

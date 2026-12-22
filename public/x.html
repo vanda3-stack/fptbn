@@ -466,6 +466,17 @@
            CONNECTED CARD
         ========================================== */
 
+        .student.paper-active, .student.waiting-connection {cursor:default}
+        .student.paper-active video, .student.waiting-connection video {display:none}
+        .student-activity {
+            aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;
+            justify-content:center;gap:6px;background:#17263c;color:#bed2ec;
+            text-align:center;font-size:11px;line-height:1.35;
+        }
+        .student-activity strong {font-size:14px}
+        .student.paper-active {border-color:#278974}
+        .student.paper-active .student-activity {background:#0d2d31;color:#95e6d0}
+        .student.paper-active .student-status {color:#69e7ba}
         .student.connected {
 
             border-color:
@@ -1302,7 +1313,7 @@
 
     <script src="/js/classroom-rtc.js?v=20261209-connection1"></script>
     <script
-        src="/js/teacher.js?v=20261209-connection1"
+        src="/js/teacher.js?v=20261222-paper1"
     ></script>
 
     <script
@@ -1373,7 +1384,7 @@ function render(){
             time.textContent=exitTime.format(s.leftAt);
             state.append(time);
         }else{
-            state.textContent=s.connectionPaused?"● Tạm mất kết nối":s.online?"● Trực tuyến":"○ Chưa vào";
+            state.textContent=s.paperActive?"● Đang mở tài liệu":s.connectionPaused?"● Tạm mất kết nối":s.online?"● Trực tuyến":"○ Chưa vào";
         }
         item.append(name,state);list.append(item);
     }
@@ -1422,6 +1433,7 @@ if(typeof socket!=="undefined"){
     socket.on("student-left",refresh);
     socket.on("student-removed",refresh);
     socket.on("student-connection-paused",refresh);
+    socket.on("student-paper",refresh);
     socket.on("student-list",refresh);
     socket.on("student-screen-ready",refresh);
     socket.on("student-screen-stopped",refresh);

@@ -18,17 +18,17 @@ test('device labels distinguish iPad desktop mode, phones and Android tablets wi
     assert.equal(identify({'user-agent': 'Macintosh'}, {maxTouchPoints: 9999}), '');
 });
 
-function roster({exam = false, token = 'valid', exits = new Map()} = {}) {
+function roster({exam = false, token = 'valid', paper = false, viewer = true, exits = new Map()} = {}) {
     const source = fs.readFileSync('server.js', 'utf8');
     const start = source.indexOf('app.get("/api/teacher/class-roster"');
     const end = source.indexOf('app.get("/api/teacher/classes"', start);
     let handler, result, code = 200;
     const context = {app: {get: (_path, fn) => handler = fn},
-        classroomPresence: {recent:()=>exits}, teacherLoginTokens: new Map([['valid', {}]]), normalizeClassCode: value => value,
+        classroomPresence: {recent:()=>exits, isViewer:()=>viewer}, teacherLoginTokens: new Map([['valid', {}]]), normalizeClassCode: value => value,
         students: new Map([
             ['exam', {studentId: 1, studentCode: 'FBN12345', name: 'HS', classCode: 'EXAM', device: 'iPad'}],
             ['exam-paused', {studentId: 2, classCode: 'EXAM', device: 'iPhone', connectionPaused: true}],
-            ['class', {studentId: 1, classCode: '9A3', device: 'iPad', connectionPaused: true}],
+            ['class', {studentId: 1, paperActive:paper, classCode: '9A3', device: 'iPad', connectionPaused: true}],
             ['other', {studentId: 2, classCode: '9A4', device: 'iPhone'}],
         ]),
         db: {execute: async sql => sql.startsWith('SELECT c.id') ? [[{id: 1}]] : [[{id: 1, full_name: 'HS'}, {id: 2, full_name: 'HS ngoại tuyến'}]]},
@@ -72,4 +72,81 @@ test('roster returns the latest departure only for absent students and does not 
     assert.deepEqual(Array.from(exam.students, s=>s.id), [1,2,3]);
     assert.equal(exam.students[2].leaveReason, 'page');
     assert.equal((await roster({exits, token:'invalid'})).code, 401);
+});
+
+test('a visible paper tab counts once without implying that screen sharing works', async () => {
+    const {result} = await roster({paper:true});
+    const student = result.students[0];
+    assert.equal(student.paperActive, true);
+    assert.equal(student.online, true);
+    assert.equal(student.connectionPaused, false);
+    assert.equal(student.screenReady, false);
+    const other = (await roster({paper:true, viewer:false})).result.students[0];
+    assert.equal(other.paperActive, false);
+    assert.equal(other.online, false);
+    assert.equal(other.connectionPaused, true);
+});
+
+test('paper activity respects classroom ownership, room type and teacher tab permissions', () => {
+    const source = fs.readFileSync('server.js', 'utf8');
+    const start = source.indexOf('app.post("/api/student/paper-presence"');
+    const end = source.indexOf('app.post("/api/student/page-exit"', start);
+    const student = {studentId:1, classCode:'9A3', resumeToken:'private'};
+    const students = new Map([['student', student]]);
+    const classroomPresence = require('../lib/classroom-presence')(students, () => {});
+    let handler, allowed = false;
+    vm.runInNewContext(source.slice(start,end), {app:{post:(url,fn)=>handler=fn},students,classroomPresence,
+        studentTabAccess:{view:()=>({tabs:{print:allowed}})}});
+    const report = (sequence, resumeToken='private') => handler({
+        body:{socketId:'student', resumeToken, active:true, sequence}
+    }, {sendStatus:code=>assert.equal(code,204), json:body=>assert.deepEqual(body,{reconnect:false})});
+    report(1);
+    assert(!student.paperActive);
+    allowed = true;
+    report(2, 'wrong');
+    assert(!student.paperActive);
+    for (const room of ['CLB','EXAM']) {
+        student.classCode = room;
+        report(3);
+        assert(!student.paperActive);
+    }
+    student.classCode = '9A3';
+    report(4);
+    assert.equal(student.paperActive, true);
+    allowed = false;
+    report(5);
+    assert.equal(student.paperActive, false);
+});
+
+test('teacher grid keeps an iPad card during a pause, rebuilds after reload and removes it on exit', t => {
+    const {JSDOM} = require('jsdom');
+    const dom = new JSDOM(fs.readFileSync('public/x.html','utf8'), {runScripts:'outside-only'});
+    t.after(()=>dom.window.close());
+    const handlers = new Map();
+    dom.window.io = () => ({on:(name, fn)=>handlers.set(name,fn), connected:true});
+    dom.window.console.log = () => {};
+    dom.window.eval(fs.readFileSync('public/js/teacher.js','utf8'));
+    const {document} = dom.window;
+    const count = () => document.getElementById('count').textContent;
+    const cards = () => document.querySelectorAll('#students .student').length;
+    const tablet = {id:'old', studentId:1, device:'iPad', name:'HS', screenReady:false};
+    handlers.get('student-joined')(tablet);
+    handlers.get('student-connection-paused')({...tablet, connectionPaused:true});
+    assert.equal(cards(),1);
+    assert.equal(count(),'0 học sinh');
+    assert(document.querySelector('.waiting-connection'));
+    const visible = {...tablet, paperActive:true, connectionPaused:true};
+    handlers.get('student-paper')(visible);
+    assert.equal(count(),'1 học sinh');
+    assert(document.querySelector('.paper-active'));
+    handlers.get('student-list')([visible]);
+    assert.equal(cards(),1);
+    assert.match(document.querySelector('.student-activity').textContent,/Đề cương để in/);
+    handlers.get('student-joined')({...tablet, id:'new', replacesId:'old'});
+    assert.equal(cards(),1);
+    assert.equal(count(),'1 học sinh');
+    assert(!document.getElementById('student-old'));
+    handlers.get('student-removed')({id:'new'});
+    assert.equal(cards(),0);
+    assert.equal(count(),'0 học sinh');
 });

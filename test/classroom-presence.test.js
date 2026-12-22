@@ -120,3 +120,43 @@ test('exam exits stay visible to other active proctors until the last one ends t
     tracker.openRoster('EXAM','third',other);
     assert.equal(tracker.recent('EXAM', other).size, 0);
 });
+
+test('paper tab check-ins expire independently of the paused socket and never restore video', () => {
+    const {tracker, timers, student, events, exits} = lesson();
+    tracker.disconnect('old','transport close');
+    assert.equal(tracker.paperReport('old', 'wrong', true, 1), null);
+    assert.equal(tracker.paperReport('old', 'private', 'true', 1), null);
+    assert.equal(tracker.paperReport('other', 'private', true, 1), null);
+    assert.deepEqual(tracker.paperReport('old','private',true,1), {reconnect:true});
+    assert.equal(student.paperActive, true);
+    assert.equal(student.connectionPaused, true);
+    assert.equal(student.screenReady, false);
+    const expiry = () => [...timers.values()].find(t => t.delay === 35000).fn;
+    const stale = expiry();
+    tracker.paperReport('old','private',true,2);
+    stale();
+    assert.equal(student.paperActive, true);
+    assert.equal(events.filter(([name])=>name==='student-paper').length, 1);
+    expiry()();
+    assert.equal(student.paperActive, false);
+    assert.equal(student.connectionPaused, true);
+    assert.equal(exits().size, 0);
+    assert.equal(events.at(-1)[0], 'student-paper');
+});
+
+test('hidden, reordered or late paper reports cannot resurrect a closed or replaced tab', () => {
+    const {tracker, student, timers, events, exits} = lesson();
+    assert.deepEqual(tracker.paperReport('old','private',true,1), {reconnect:false});
+    const [{fn}] = timers.values();
+    tracker.paperReport('old','private',false,3);
+    assert.equal(timers.size, 0);
+    assert.equal(tracker.paperReport('old','private',true,2), null);
+    assert.equal(student.paperActive, false);
+    tracker.paperReport('old','private',true,4);
+    tracker.pageExit('old','private');
+    assert.equal(timers.size, 0);
+    fn();
+    assert.equal(tracker.paperReport('old','private',true,5), null);
+    assert.equal(events.at(-1)[0], 'student-removed');
+    assert.equal(exits().get(42).leaveReason, 'page');
+});

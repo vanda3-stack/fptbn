@@ -48,6 +48,8 @@ const teacherPeers =
 // Danh sách tên HS
 const studentNames =
     new Map();
+// Keep paused cards out of studentNames: it is also the WebRTC target list.
+const pausedCards = new Map();
 
 let teacherStream = null;
 
@@ -181,7 +183,10 @@ socket.on(
             peers.clear();
             previous.forEach(peer => { try { peer.screenWatch?.stop(); if (peer.connectTimer) clearTimeout(peer.connectTimer); if (peer.retryTimer) clearTimeout(peer.retryTimer); peer.close(); } catch (_) {} });
         }
-        for (const id of studentNames.keys()) setStudentStatus(id, "Đang chờ kết nối lại", false);
+        for (const id of [...studentNames.keys(), ...pausedCards.keys()]) {
+            showActivity(id, "");
+            setStudentStatus(id, "Đang chờ kết nối lại", false);
+        }
 
         console.warn(
             "TEACHER SOCKET DISCONNECTED:",
@@ -231,20 +236,62 @@ function setStudentDeviceBadge(id, device, screenReady) {
 
 function updateStudentCard(student, screenReady = student.screenReady) {
     const name = examStudentLabel(student);
+    pausedCards.delete(student.id);
     studentNames.set(student.id, name);
     createStudentBox(student.id, name);
+    showActivity(student.id, !screenReady && student.paperActive ? "paper" : "");
     setStudentDeviceBadge(student.id, student.device, screenReady);
-    if (studentDeviceLabel(student.device, screenReady)) {
+    if (!screenReady && student.paperActive) {
+        setStudentStatus(student.id, "Trực tuyến", false);
+    } else if (studentDeviceLabel(student.device, screenReady)) {
         setStudentStatus(student.id, "⚪ Chưa chia sẻ", false);
     }
+}
+
+function showActivity(id, mode) {
+    const card = document.getElementById("student-" + id);
+    if (!card) return;
+    card.classList.remove("paper-active", "waiting-connection");
+    card.querySelector(".student-activity")?.remove();
+    if (!mode) return;
+    const paper = mode === "paper";
+    card.classList.remove("expanded");
+    card.classList.add(paper ? "paper-active" : "waiting-connection");
+    const panel = document.createElement("div");
+    panel.className = "student-activity";
+    const title = document.createElement("strong");
+    title.textContent = paper ? "Đề cương để in" : "Tạm mất kết nối";
+    const detail = document.createElement("span");
+    detail.textContent = paper
+        ? (pausedCards.has(id) ? "Đang kết nối lại lớp" : "Chưa chia sẻ màn hình")
+        : "Đang chờ kết nối lại";
+    panel.append(title, detail);
+    card.append(panel);
+}
+
+function showPausedStudent(student) {
+    const {id, paperActive} = student;
+    if (studentNames.has(id)) removeStudent(id);
+    pausedCards.set(id, Boolean(paperActive));
+    createStudentBox(id, examStudentLabel(student));
+    setStudentDeviceBadge(id, student.device, false);
+    setStudentStatus(id, paperActive ? "Trực tuyến" : "Gián đoạn", false);
+    showActivity(id, paperActive ? "paper" : "paused");
+    updateCount();
 }
 
 // =====================================================
 // DANH SÁCH HS HIỆN TẠI
 // =====================================================
 
-// Suspended sessions remain on the server. The grid represents live connections.
-socket.on("student-connection-paused", ({id}) => removeStudent(id));
+socket.on("student-connection-paused", showPausedStudent);
+socket.on("student-paper", student => {
+    if (student.connectionPaused) showPausedStudent(student);
+    else if (studentNames.has(student.id) && !student.screenReady) {
+        updateStudentCard(student);
+        if (!student.paperActive) setStudentStatus(student.id, "⚪ Chưa chia sẻ", false);
+    }
+});
 socket.on("student-removed", ({id}) => removeStudent(id));
 
 socket.on(
@@ -257,15 +304,14 @@ socket.on(
         );
 
 
-        const connected = list.filter(student => !student.connectionPaused);
-        const present = new Set(connected.map(student => student.id));
-        for (const id of studentNames.keys()) {
+        const present = new Set(list.map(student => student.id));
+        for (const id of [...studentNames.keys(), ...pausedCards.keys()]) {
             if (!present.has(id)) removeStudent(id);
         }
 
-        connected.forEach(
+        list.forEach(
             student => {
-
+                if (student.connectionPaused) return showPausedStudent(student);
                 updateStudentCard(student);
 
                 // =====================================
@@ -1493,6 +1539,7 @@ function createStudentBox(
     div.addEventListener(
         "click",
         () => {
+            if (pausedCards.has(id) || div.classList.contains("paper-active")) return;
 
             const willExpand =
                 !div.classList.contains(
@@ -1629,6 +1676,7 @@ function setStudentStatus(
 function removeStudent(
     id
 ) {
+    pausedCards.delete(id);
 
     // =============================================
     // CLEAR TIMER
@@ -1709,7 +1757,7 @@ function removeStudent(
 
 
     if (
-        studentNames.size ===
+        studentNames.size + pausedCards.size ===
         0
     ) {
 
@@ -1849,10 +1897,8 @@ function closeTeacherPeer(
 // =====================================================
 
 function updateCount() {
-
-    count.textContent =
-        studentNames.size +
-        " học sinh";
+    const online = studentNames.size + [...pausedCards.values()].filter(Boolean).length;
+    count.textContent = online + " học sinh";
 
 }
 
@@ -2224,6 +2270,7 @@ endClassButton.addEventListener(
         teacherPeers.clear();
 
         studentNames.clear();
+        pausedCards.clear();
 
 
         // =============================================
