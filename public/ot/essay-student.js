@@ -25,7 +25,7 @@ async function checkClassification(){
 }
 // A writing attempt owns its draft and hint count, even when another question is open.
 let essayView='learn',essayDrafts={},essayNotice='',essayFlipped={},essayWritingLocked=false;
-const essayHintLimit=3,essayHintDuration=3000;
+const essayHintLimit=1,essayHintDuration=3000;
 let openEssayHint=null;
 
 function resetEssay(){
@@ -58,7 +58,7 @@ function flipCard(e){
 }
 function hintLabel(d){
  const left=essayHintLimit-d.hintsUsed;
- return left?'Gợi ý · Còn '+left+'/'+essayHintLimit:'Đã hết gợi ý · 0/3';
+ return left?'Gợi ý · Còn '+left+'/'+essayHintLimit:'Đã hết gợi ý · 0/'+essayHintLimit;
 }
 function closeEssayHint(restoreFocus=true){
  const hint=openEssayHint;
@@ -116,7 +116,7 @@ function writingForm(d){
  if(d.result)return '';
  return `<div class="writing-tools">
    <button type="button" id="essayHint" aria-haspopup="dialog" ${d.hintsUsed>=essayHintLimit?'disabled':''}>${hintLabel(d)}</button>
-   <span>Đáp án hiện trong 3 giây mỗi lần.</span>
+   <span>Mỗi lượt viết chỉ được xem đáp án ${essayHintLimit} lần trong 3 giây.</span>
   </div>
   ${globalThis.OTSpeech?.markup()||''}
   <label class="visually-hidden" for="essayText">Câu trả lời của em</label>
@@ -207,7 +207,7 @@ function confirmEssayWriting(){
  captureEssay();globalThis.OTSpeech?.cancel();
  $('#app').innerHTML=`<section class="card" style="max-width:640px;margin:32px auto;text-align:center">
   <h2>Em đã sẵn sàng viết lại câu chưa?</h2>
-  <p>Khi bắt đầu viết, em sẽ không quay lại phần lật thẻ trong lượt này. Nếu quên, em có thể xem đáp án 3 lần, mỗi lần 3 giây.</p>
+  <p>Khi bắt đầu viết, em sẽ không quay lại phần lật thẻ trong lượt này. Mỗi câu có ${essayHintLimit} lượt gợi ý. Đáp án sẽ hiện trong 3 giây.</p>
   <div class="toolbar" style="justify-content:center"><button id="essayReady" class="primary">Bắt đầu viết</button><button id="essayNotReady">Ôn thêm</button></div>
  </section>`;
  $('#essayReady').onclick=()=>{essayWritingLocked=true;essayView='practice';essayNotice='';essay()};

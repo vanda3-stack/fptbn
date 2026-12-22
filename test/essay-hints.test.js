@@ -29,7 +29,7 @@ function setup(t){
  return {w,$,ideas,click,start,expire(){assert.equal(delay,3000);timer()}};
 }
 
-test('two tabs, reversible flashcard and three timed full-answer hints per written attempt',async t=>{
+test('two tabs, reversible flashcard and one three-second full-answer hint per written attempt',async t=>{
  const {w,$,ideas,click,start,expire}=setup(t);
  assert.equal(w.document.querySelectorAll('[role=tab]').length,2);
  assert.equal($('#essayTab-cloze'),null);
@@ -40,21 +40,20 @@ test('two tabs, reversible flashcard and three timed full-answer hints per writt
  assert.ok($('#essayTab-learn').disabled);
  const field=$('#essayText');
  field.value='Bài đang viết';field.setSelectionRange(3,3);
- for(let i=0;i<3;i++){
-  click('#essayHint');click('#essayHint');
-  assert.equal(w.document.querySelectorAll('dialog').length,1);
-  assert.deepEqual(Array.from(w.document.querySelectorAll('dialog li'),x=>x.textContent),ideas);
-  assert.equal($('dialog b'),null);
-  assert.ok(field.readOnly);click('#essayCheck');assert.equal(w.submitted,undefined);
-  expire();
-  assert.equal($('dialog'),null);assert.equal(field.readOnly,false);
-  assert.equal(field.value,'Bài đang viết');assert.equal(field.selectionStart,3);
-  assert.ok($('#essayHint').textContent.includes((2-i)+'/3'));
- }
+ assert.equal($('#essayHint').textContent,'Gợi ý · Còn 1/1');
+ click('#essayHint');click('#essayHint');
+ assert.equal(w.document.querySelectorAll('dialog').length,1);
+ assert.deepEqual(Array.from(w.document.querySelectorAll('dialog li'),x=>x.textContent),ideas);
+ assert.equal($('dialog b'),null);
+ assert.ok(field.readOnly);click('#essayCheck');assert.equal(w.submitted,undefined);
+ expire();
+ assert.equal($('dialog'),null);assert.equal(field.readOnly,false);
+ assert.equal(field.value,'Bài đang viết');assert.equal(field.selectionStart,3);
+ assert.equal($('#essayHint').textContent,'Đã hết gợi ý · 0/1');
  assert.ok($('#essayHint').disabled);click('#essayHint');assert.equal($('dialog'),null);
  await $('#essayCheck').onclick();
  assert.equal(w.submitted.kind,'writing');assert.equal(w.submitted.text,field.value);
- click('#essayResultAgain');assert.match($('#essayHint').textContent,/3\/3/);
+ click('#essayResultAgain');assert.equal($('#essayHint').disabled,false);assert.match($('#essayHint').textContent,/1\/1/);
  assert.equal($('#essayText').value,'');
 });
 test('hints survive question changes, hiding the portal, clearing text and blank submission',async t=>{
@@ -63,12 +62,13 @@ test('hints survive question changes, hiding the portal, clearing text and blank
  click('#essayHint');
  w.dispatchEvent(new w.CustomEvent('ot-portal-visibility',{detail:false}));
  assert.equal($('dialog'),null);
- click('[data-essay-question="1"]');assert.match($('#essayHint').textContent,/3\/3/);
+ click('[data-essay-question="1"]');assert.match($('#essayHint').textContent,/1\/1/);
  click('#essayHint');assert.equal($('dialog li').textContent,'Câu hai có đáp án khác');expire();
  click('[data-essay-question="2"]');assert.ok($('#tablePractice'));assert.equal($('#essayHint'),null);
  click('[data-table-question="0"]');
- assert.equal($('#essayText').value,'Nháp');assert.match($('#essayHint').textContent,/2\/3/);
+ assert.equal($('#essayText').value,'Nháp');assert.match($('#essayHint').textContent,/0\/1/);
  click('#essayAgain');assert.equal($('#essayText').value,'');
- await $('#essayCheck').onclick();assert.match($('#essayHint').textContent,/2\/3/);
+ await $('#essayCheck').onclick();assert.match($('#essayHint').textContent,/0\/1/);
+ assert.ok($('#essayHint').disabled);
  assert.equal(w.submitted,undefined);
 });
