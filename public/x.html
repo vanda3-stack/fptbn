@@ -466,8 +466,8 @@
            CONNECTED CARD
         ========================================== */
 
-        .student.paper-active, .student.waiting-connection {cursor:default}
-        .student.paper-active video, .student.waiting-connection video {display:none}
+        .student.paper-active {cursor:default}
+        .student.paper-active video {display:none}
         .student-activity {
             aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;
             justify-content:center;gap:6px;background:#17263c;color:#bed2ec;
@@ -1018,9 +1018,10 @@
     #rosterTotal b{font-size:13px}
     #rosterOnline b,.rosterItem .online{color:#5de8a0}
     #rosterMissing b,.rosterItem .missing{color:#ffdc86}
-    #rosterPaused b,.rosterItem .paused{color:#b3ccf1}
+    #rosterLeft{grid-column:1/-1}
     #rosterLeft b,.rosterItem .left{color:#ff9e91}
     .rosterItem .left{text-align:right;font-size:12px}
+    .rosterItem .left.temporary{color:#ffdc86}
     .rosterItem .left time{display:block;font-size:14px;font-weight:bold;font-variant-numeric:tabular-nums;margin-top:4px}
     #rosterSearch{width:100%;padding:11px;background:#0c1626;border:1px solid #40536c;border-radius:8px;color:white}
     #rosterPanel{box-sizing:border-box}
@@ -1291,7 +1292,6 @@
             <button id="rosterTotal" data-roster-filter="all"><span>Tất cả</span><b>0 học sinh</b></button>
             <button id="rosterMissing" data-roster-filter="missing" class="selected"><span>Chưa vào</span><b>0</b></button>
             <button id="rosterOnline" data-roster-filter="online"><span>Trực tuyến</span><b>0</b></button>
-            <button id="rosterPaused" data-roster-filter="paused"><span>Tạm mất kết nối</span><b>0</b></button>
             <button id="rosterLeft" data-roster-filter="left"><span>Vừa thoát</span><b>0</b></button>
         </div>
         <input id="rosterSearch" type="search" placeholder="Tìm tên hoặc mã học sinh…" aria-label="Tìm học sinh">
@@ -1313,7 +1313,7 @@
 
     <script src="/js/classroom-rtc.js?v=20261209-connection1"></script>
     <script
-        src="/js/teacher.js?v=20261222-paper1"
+        src="/js/teacher.js?v=20261222-presence3"
     ></script>
 
     <script
@@ -1330,7 +1330,8 @@ const status=document.getElementById("rosterStatus");
 const search=document.getElementById("rosterSearch");
 const buttons=panel.querySelectorAll("[data-roster-filter]");
 const exitTime=new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
-const stateOf=s=>s.connectionPaused?"paused":s.online?"online":s.leftAt?"left":"missing";
+const stateOf=s=>s.online?"online":(s.connectionPaused||s.leftAt)?"left":"missing";
+const departureTime=s=>s.leftAt||s.pausedAt||0;
 const searchText=value=>String(value).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").trim();
 let students=[],filter="missing",lastClass="",loading=false,pending=false;
 const isMixedRoom=()=>typeof activeTeacherClass!=="undefined"&&["EXAM","CLB"].includes(activeTeacherClass);
@@ -1344,7 +1345,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel.classList.con
 
 function render(){
     const exam=isMixedRoom();
-    const counts={all:students.length,online:0,paused:0,left:0,missing:0};
+    const counts={all:students.length,online:0,left:0,missing:0};
     for(const student of students)counts[stateOf(student)]++;
     document.getElementById("rosterBadge").textContent=exam?String(counts.online):counts.online+"/"+counts.all;
     document.getElementById("rosterMissing").hidden=exam;
@@ -1360,7 +1361,7 @@ function render(){
     list.replaceChildren();
     const visible=students.filter(s=>(filter==="all"||filter===stateOf(s))&&
         searchText([s.full_name,s.student_code,s.original_class].join(" ")).includes(q));
-    if(filter==="left")visible.sort((a,b)=>b.leftAt-a.leftAt);
+    if(filter==="left")visible.sort((a,b)=>departureTime(b)-departureTime(a));
     for(const s of visible){
         const item=document.createElement("div");item.className="rosterItem";
         const name=document.createElement("span");name.className="rosterPerson";
@@ -1378,13 +1379,17 @@ function render(){
         const state=document.createElement("small");
         state.className=stateOf(s);
         if(state.className==="left"){
-            state.textContent=s.leaveReason==="timeout"?"Hết kết nối":s.leaveReason==="page"?"Đã rời trang":"Đã thoát";
-            const time=document.createElement("time");
-            time.dateTime=new Date(s.leftAt).toISOString();
-            time.textContent=exitTime.format(s.leftAt);
-            state.append(time);
+            state.classList.toggle("temporary",Boolean(s.connectionPaused));
+            state.textContent=s.connectionPaused?"Tạm mất kết nối":s.leaveReason==="timeout"?"Hết kết nối":s.leaveReason==="page"?"Đã rời trang":"Đã thoát";
+            const at=departureTime(s);
+            if(at){
+                const time=document.createElement("time");
+                time.dateTime=new Date(at).toISOString();
+                time.textContent=exitTime.format(at);
+                state.append(time);
+            }
         }else{
-            state.textContent=s.paperActive?"● Đang mở tài liệu":s.connectionPaused?"● Tạm mất kết nối":s.online?"● Trực tuyến":"○ Chưa vào";
+            state.textContent=s.paperActive?"● Đang mở tài liệu":s.online?"● Trực tuyến":"○ Chưa vào";
         }
         item.append(name,state);list.append(item);
     }
@@ -1392,7 +1397,6 @@ function render(){
         const empty=document.createElement("p");
         empty.textContent=q?"Không tìm thấy học sinh phù hợp.":({
             left:"Chưa có học sinh nào vừa thoát.",
-            paused:"Không có học sinh tạm mất kết nối.",
             missing:"Tất cả học sinh đã từng vào lớp.",
             online:"Chưa có học sinh trực tuyến.",
             all:"Chưa có học sinh trong danh sách."
@@ -1402,14 +1406,17 @@ function render(){
 }
 buttons.forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.rosterFilter;list.scrollTop=0;render()}));
 search.addEventListener("input",render);
-let departureVersion=0;
-function handleDeparture(event){
-    if(event?.leftAt && event.classCode===lastClass && lastClass===activeTeacherClass){
-        departureVersion++;
+let presenceVersion=0;
+function handlePresence(event){
+    if(event?.classCode===lastClass && lastClass===activeTeacherClass){
+        presenceVersion++;
         const student=students.find(s=>Number(s.id)===Number(event.studentId));
         if(student){
-            Object.assign(student,{online:false,connectionPaused:false,paperActive:false,screenReady:false,
-                leftAt:event.leftAt,leaveReason:event.leaveReason});
+            const paperActive=Boolean(event.paperActive && !event.leftAt);
+            const paused=Boolean(event.connectionPaused && !paperActive && !event.leftAt);
+            Object.assign(student,{online:!paused && !event.leftAt,connectionPaused:paused,paperActive,
+                device:event.device||student.device,screenReady:Boolean(event.screenReady && !paused && !event.leftAt),
+                pausedAt:paused?event.pausedAt:undefined,leftAt:event.leftAt,leaveReason:event.leaveReason});
             render();
         }
     }
@@ -1422,7 +1429,7 @@ async function refresh(){
     if(loading){pending=true;return;}
     if(lastClass!==cls){students=[];lastClass=cls;filter=["EXAM","CLB"].includes(cls)?"all":"missing";search.value="";render()}
     loading=true;
-    const version=departureVersion;
+    const version=presenceVersion;
     try{
         const response=await fetch("/api/teacher/class-roster?classCode="+encodeURIComponent(cls),{headers:{"x-teacher-token":token},cache:"no-store"});
         const data=await response.json().catch(()=>({success:false,message:"Máy chủ chưa trả dữ liệu hợp lệ"}));
@@ -1431,12 +1438,13 @@ async function refresh(){
             throw Error(data.message||"HTTP "+response.status);
         }
         if(lastClass!==cls||cls!==activeTeacherClass||token!==teacherLoginToken)return; // Ignore a response for a previously selected class.
-        if(version!==departureVersion)return; // Do not undo a departure with an older response.
+        if(version!==presenceVersion)return; // Do not undo a newer presence event.
         students=Array.isArray(data.students)?data.students:[];
         // Repair a missed removal without touching a student's replacement socket.
         for(const s of students){
-            if(stateOf(s)==="left" && s.leftSocketId && document.getElementById("student-"+s.leftSocketId)){
-                removeStudent(s.leftSocketId);
+            const id=s.leftSocketId||s.pausedSocketId;
+            if(stateOf(s)==="left" && id && document.getElementById("student-"+id)){
+                removeStudent(id);
             }
         }
         status.textContent="Tự cập nhật mỗi 5 giây";
@@ -1450,11 +1458,9 @@ setInterval(()=>{if(typeof teacherClassJoined!=="undefined"&&teacherClassJoined)
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&panel.classList.contains("open"))refresh()});
 if(typeof socket!=="undefined"){
     socket.on("teacher-ready",()=>{setTimeout(refresh,250)});
-    socket.on("student-joined",refresh);
-    socket.on("student-left",handleDeparture);
-    socket.on("student-removed",handleDeparture);
-    socket.on("student-connection-paused",refresh);
-    socket.on("student-paper",refresh);
+    for(const event of ["student-joined","student-left","student-removed","student-connection-paused","student-paper"]){
+        socket.on(event,handlePresence);
+    }
     socket.on("student-list",refresh);
     socket.on("student-screen-ready",refresh);
     socket.on("student-screen-stopped",refresh);

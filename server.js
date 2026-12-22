@@ -4774,11 +4774,11 @@ app.get("/api/teacher/class-roster", async (req, res) => {
             const paperActive = canSeePaper && session?.paperActive === true;
             const connectionPaused = session?.connectionPaused === true && !paperActive;
             return {online:Boolean(session && !connectionPaused), connectionPaused, paperActive,
+                ...(connectionPaused && canSeePaper ? {pausedAt:session.pausedAt, pausedSocketId:session.id} : {}),
                 screenReady:session?.screenReady === true, device:session?.device || ""};
         };
         if (classCode === "EXAM" || classCode === "CLB") {
-            const roomStudents = Array.from(students.values())
-                .filter(x => x.classCode === classCode)
+            const roomStudents = getStudentList(classCode)
                 .map(x => ({id:x.studentId,student_code:x.studentCode,full_name:x.name,original_class:x.originalClassCode || "",...statusOf(x)}));
             const present = new Set(roomStudents.map(s => Number(s.id)));
             for (const [id, exit] of classroomPresence.recent(classCode, login)) {
@@ -5036,13 +5036,13 @@ const classroomPresence = require("./lib/classroom-presence")(students, (event, 
     if (event !== "student-paper") revisionModule.refreshFamilyAccess();
 });
 app.post("/api/student/paper-presence", (req, res) => {
-    const {socketId, resumeToken, active, sequence} = req.body || {};
+    const {socketId, resumeToken, active, sequence, hidden} = req.body || {};
     const student = students.get(socketId);
     if (!student || student.resumeToken !== resumeToken || ["CLB", "EXAM"].includes(student.classCode)) {
         return res.sendStatus(204);
     }
     const visible = active === true ? studentTabAccess.view(student.classCode).tabs.print : active;
-    const result = classroomPresence.paperReport(socketId, resumeToken, visible, sequence);
+    const result = classroomPresence.paperReport(socketId, resumeToken, visible, sequence, hidden);
     if (!result) return res.sendStatus(204);
     res.json(result);
 });
@@ -5152,7 +5152,8 @@ function getStudentList(classCode) {
 
                 device: student.device,
                 paperActive: student.paperActive === true,
-                connectionPaused: student.connectionPaused === true,
+                connectionPaused: student.connectionPaused === true || Boolean(student.hiddenAt),
+                pausedAt: student.hiddenAt || student.pausedAt,
                 screenReady:
                     student.screenReady
 

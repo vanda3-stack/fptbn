@@ -202,3 +202,37 @@ test('a suspended paper viewer refreshes the cleanup timer until the page actual
     assert.equal(timers.size,0);
     assert.equal(exits().get(42).leaveReason,'page');
 });
+
+test('iPad backgrounding pauses the card without ending the lesson and foregrounding restores it', () => {
+    const {tracker, student, students, events, exits} = lesson();
+    student.screenReady = false;
+    tracker.paperReport('old','private',true,1,false);
+    tracker.paperReport('old','private',false,2,true);
+    assert(student.hiddenAt > 0);
+    assert.equal(student.paperActive,false);
+    assert.equal(students.size,1);
+    assert.equal(exits().size,0);
+    assert.equal(events.at(-1)[0],'student-connection-paused');
+    const at = student.hiddenAt;
+    tracker.paperReport('old','private',false,3,true);
+    assert.equal(student.hiddenAt,at);
+    assert.equal(tracker.paperReport('old','wrong',true,4,false),null);
+    assert.equal(student.hiddenAt,at);
+    tracker.paperReport('old','private',true,5,false);
+    assert.equal(student.hiddenAt,undefined);
+    assert.equal(student.paperActive,true);
+    assert.equal(events.at(-1)[0],'student-joined');
+    assert.equal(tracker.paperReport('old','private',false,4,true),null);
+    assert.equal(student.hiddenAt,undefined);
+    assert.equal(events.filter(([name])=>name==='student-joined').length,1);
+});
+
+test('a hidden desktop or actively sharing device keeps its classroom card', () => {
+    for(const [device, screenReady] of [['',false],['iPad',true]]) {
+        const {tracker, student, events} = lesson();
+        Object.assign(student,{device,screenReady});
+        tracker.paperReport('old','private',false,1,true);
+        assert.equal(student.hiddenAt,undefined);
+        assert.equal(events.length,0);
+    }
+});

@@ -28,7 +28,7 @@ function roster({exam = false, token = 'valid', paper = false, viewer = true, ex
         students: new Map([
             ['exam', {studentId: 1, studentCode: 'FBN12345', name: 'HS', classCode: 'EXAM', device: 'iPad'}],
             ['exam-paused', {studentId: 2, classCode: 'EXAM', device: 'iPhone', connectionPaused: true}],
-            ['class', {studentId: 1, paperActive:paper, classCode: '9A3', device: 'iPad', connectionPaused: true}],
+            ['class', {studentId: 1, pausedAt:123456789, paperActive:paper, classCode: '9A3', device: 'iPad', connectionPaused: true}],
             ['other', {studentId: 2, classCode: '9A4', device: 'iPhone'}],
         ]),
         db: {execute: async sql => sql.startsWith('SELECT c.id') ? [[{id: 1}]] : [[{id: 1, full_name: 'HS'}, {id: 2, full_name: 'HS ngoại tuyến'}]]},
@@ -45,6 +45,8 @@ test('class roster keeps paused devices without counting them as online', async 
     assert.equal(result.students[0].device, 'iPad');
     assert.equal(result.students[0].online, false);
     assert.equal(result.students[0].connectionPaused, true);
+    assert.equal(result.students[0].pausedAt,123456789);
+    assert.equal(result.students[0].pausedSocketId,'class');
     assert.equal(result.students[1].device, '');
     assert.equal(result.students[1].online, false);
 });
@@ -85,6 +87,7 @@ test('a visible paper tab counts once without implying that screen sharing works
     assert.equal(other.paperActive, false);
     assert.equal(other.online, false);
     assert.equal(other.connectionPaused, true);
+    assert.equal(other.pausedSocketId, undefined);
 });
 
 test('paper activity respects classroom ownership, room type and teacher tab permissions', () => {
@@ -118,7 +121,7 @@ test('paper activity respects classroom ownership, room type and teacher tab per
     assert.equal(student.paperActive, false);
 });
 
-test('teacher grid keeps an iPad card during a pause, rebuilds after reload and removes it on exit', t => {
+test('teacher grid removes paused cards immediately, keeps only visible papers and restores one card on return', t => {
     const {JSDOM} = require('jsdom');
     const dom = new JSDOM(fs.readFileSync('public/x.html','utf8'), {runScripts:'outside-only'});
     t.after(()=>dom.window.close());
@@ -132,9 +135,16 @@ test('teacher grid keeps an iPad card during a pause, rebuilds after reload and 
     const tablet = {id:'old', studentId:1, device:'iPad', name:'HS', screenReady:false};
     handlers.get('student-joined')(tablet);
     handlers.get('student-connection-paused')({...tablet, connectionPaused:true});
-    assert.equal(cards(),1);
+    assert.equal(cards(),0);
     assert.equal(count(),'0 học sinh');
-    assert(document.querySelector('.waiting-connection'));
+    handlers.get('student-list')([{...tablet, connectionPaused:true}]);
+    assert.equal(cards(),0);
+    assert(!document.querySelector('.waiting-connection'));
+    handlers.get('student-joined')(tablet);
+    assert.equal(cards(),1);
+    assert.equal(count(),'1 học sinh');
+    handlers.get('student-connection-paused')({...tablet, connectionPaused:true});
+    assert.equal(cards(),0);
     const visible = {...tablet, paperActive:true, connectionPaused:true};
     handlers.get('student-paper')(visible);
     assert.equal(count(),'1 học sinh');
@@ -142,6 +152,9 @@ test('teacher grid keeps an iPad card during a pause, rebuilds after reload and 
     handlers.get('student-list')([visible]);
     assert.equal(cards(),1);
     assert.match(document.querySelector('.student-activity').textContent,/Đề cương để in/);
+    handlers.get('student-paper')({...visible, paperActive:false});
+    assert.equal(cards(),0);
+    assert.equal(count(),'0 học sinh');
     handlers.get('student-joined')({...tablet, id:'new', replacesId:'old'});
     assert.equal(cards(),1);
     assert.equal(count(),'1 học sinh');

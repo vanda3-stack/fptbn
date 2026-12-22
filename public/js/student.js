@@ -358,6 +358,8 @@ window.addEventListener("online", resumeClassConnection);
 // The document viewer runs inside this page. An HTTP check-in still works
 // when Safari has suspended the classroom socket but can load documents.
 if (document.getElementById("paperPanel")) {
+    const ipad = /iPad/i.test(navigator.userAgent) ||
+        (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     let selected = false, sequence = 0;
     async function reportPaper() {
         const socketId = confirmedClassSocket;
@@ -369,7 +371,7 @@ if (document.getElementById("paperPanel")) {
         try {
             const response = await fetch("/api/student/paper-presence", {
                 method:"POST", headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({socketId, resumeToken:studentResumeToken, active, sequence:sent}),
+                body:JSON.stringify({socketId, resumeToken:studentResumeToken, active, sequence:sent, hidden:document.hidden}),
                 signal:controller.signal, keepalive:!active
             });
             if (response.status !== 200 || !active) return;
@@ -384,7 +386,7 @@ if (document.getElementById("paperPanel")) {
             // Missing reports expire on the server. Never queue offline activity.
         } finally { clearTimeout(timer); }
     }
-    const refreshPaper = () => { if (selected) reportPaper(); };
+    const refreshPaper = () => { if (selected || (ipad && classroomViewOnly)) reportPaper(); };
     window.addEventListener("paper-tab-show", () => { selected = true; reportPaper(); });
     window.addEventListener("paper-tab-hidden", () => { selected = false; reportPaper(); });
     document.addEventListener("visibilitychange", refreshPaper);
