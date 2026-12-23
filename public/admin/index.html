@@ -1718,6 +1718,7 @@ tbody tr:hover {
 
 <link rel="stylesheet" href="/admin/admin-console.css?v=20261125-dark">
 <link rel="stylesheet" href="/admin/classroom-usage.css?v=20261216">
+<link rel="stylesheet" href="/admin/parent-access.css?v=20261223">
 <style>
 #parentUsage>summary{cursor:pointer;font-size:16px;font-weight:600;color:#d7e8ff}
 #parentUsage>p{font-size:13px;color:#b0c6e1;line-height:1.65;margin:14px 0}
@@ -1855,6 +1856,7 @@ tbody tr:hover {
             </div>
 
 
+            <div class="menu-item" data-page="parents" role="button" tabindex="0"><span>PH</span><span class="menu-label">Đăng nhập PH</span></div>
             <div class="menu-item" data-page="analytics" role="button" tabindex="0"><span>▥</span><span class="menu-label">Thống kê & báo cáo</span></div>
             <div class="menu-title">CẤU HÌNH HỆ THỐNG</div>
             <div class="menu-item" data-page="portal" role="button" tabindex="0"><span>☷</span><span class="menu-label">Trang mặc định & quyền HS</span></div>
@@ -2074,6 +2076,30 @@ tbody tr:hover {
             </section>
 
             <section id="page-portal" class="page"><div class="page-header"><div><div class="admin-kicker">Cấu hình cổng học sinh</div><h2>Trang mặc định & quyền HS</h2><p>Quản lý theo khối 3–12. Trang mở đầu và quyền truy cập được lưu độc lập.</p></div></div><div id="adminDefaultTabsMount"></div></section>
+            <section id="page-parents" class="page">
+                <div class="page-header">
+                    <div><div class="admin-kicker">Phụ huynh</div><h2>Quản lý đăng nhập PH</h2>
+                        <p>Tra cứu theo tài khoản học sinh. Hệ thống chưa phân biệt bố và mẹ.</p></div>
+                    <button class="btn btn-light" id="parentSummary" type="button">Thống kê &amp; xuất CSV ↗</button>
+                </div>
+                <nav aria-label="Quản lý đăng nhập phụ huynh">
+                    <button type="button" data-mode="sessions" aria-pressed="true">Phiên hiện tại</button>
+                    <button type="button" data-mode="history" aria-pressed="false">Lịch sử đăng nhập</button>
+                    <button type="button" data-mode="access" aria-pressed="false">Quyền đăng nhập</button>
+                </nav>
+                <div class="analytics-metrics" hidden></div>
+                <form class="analytics-filters">
+                    <label hidden>Ngày đăng nhập<input type="date" name="day"></label>
+                    <label>Học sinh<input type="search" name="keyword" placeholder="Tìm tên hoặc mã HS" autocomplete="off"></label>
+                    <label>Lớp<select name="gradeClass"><option value="">Tất cả lớp</option></select></label>
+                    <label>Trạng thái<select name="state"></select></label>
+                    <button type="submit" class="btn btn-primary">Làm mới</button>
+                </form>
+                <div class="ph-feedback"><span role="status"></span><small></small></div>
+                <div class="ph-list table-wrapper" hidden><table><thead><tr></tr></thead><tbody></tbody></table></div>
+                <div class="usage-pages" hidden><button type="button" class="btn btn-light">Trang trước</button><span></span><button type="button" class="btn btn-light">Trang sau</button></div>
+                <p class="ph-note"></p>
+            </section>
             <section id="page-analytics" class="page"><div class="page-header"><div><div class="admin-kicker">Dữ liệu hoạt động</div><h2>Thống kê & báo cáo</h2><p>Theo dõi mức sử dụng, hoạt động học tập và xuất số liệu tổng hợp.</p></div></div>
                 <details class="analytics-card" id="parentUsage">
                     <summary>Phụ huynh theo dõi ôn tập</summary>
@@ -3659,6 +3685,7 @@ const pageTitles = {
     years:
         "Năm học",
     portal: "Trang mặc định & quyền HS",
+    parents: "Đăng nhập PH",
     analytics: "Thống kê & báo cáo",
     settings: "Cài đặt truy cập"
 
@@ -8645,7 +8672,8 @@ async function importSchoolExcel() {
 <script src="/admin/classroom-usage.js?v=20261216"></script>
 <script src="/admin/parent-usage.js?v=20261223"></script>
 <script src="/admin/teacher-growth-access.js?v=20261130-integrated"></script>
-<script src="/admin/admin-shell.js?v=20261125-dark"></script>
+<script src="/admin/admin-shell.js?v=20261223-parents"></script>
+<script src="/admin/parent-access.js?v=20261223"></script>
 
 </body>
 

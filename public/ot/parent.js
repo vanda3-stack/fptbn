@@ -11,7 +11,7 @@
  function videoReceived(stream){if(blocked)return;el('childScreen').srcObject=stream;lastAt=Date.now();lastFrames=0;el('childScreen').play().catch(()=>status('Chạm vào màn hình để phát.'))}
  function connectionChanged(state){if(blocked)return;if(['failed','disconnected','closed'].includes(state))fallback()}
  function connect(token){socket?.disconnect();blocked=false;wanted=false;shareId=null;el('parentLogin').hidden=true;el('parentDashboard').hidden=false;el('parentLogout').hidden=false;status('Đang kết nối…');
-  socket=io('/ot-family',OTFamilySocketOptions({role:'parent',token}));
+  socket=io('/ot-family',OTFamilySocketOptions({role:'parent',token,device:{maxTouchPoints:Number(navigator.maxTouchPoints)||0}}));
   window.OTDemoAttention?.bind(socket);
   let left=false;
   function showExit(){
@@ -36,7 +36,7 @@
   socket.on('signal',async d=>{const current=peer;if(blocked||!wanted||!current||d.shareId!==shareId||current.peer!==d.peer)return;try{await current.receive(d.kind,d.data)}catch{if(peer===current)fallback()}});
   socket.on('preview',frame=>{if(blocked||!wanted||!previewMode||frame.shareId!==shareId)return;lastPreviewAt=Date.now();el('childPreview').src=frame.image;el('childPreview').hidden=false;el('childScreen').hidden=true;el('screenPlaceholder').hidden=true;status('Đang xem màn hình cập nhật')});
   socket.on('disconnect',()=>{shareId=null;wanted=false;blank('Mất kết nối. Đang tự kết nối lại…');status('Đang kết nối lại…')});
-  socket.on('connect_error',e=>{blank('Chưa kết nối được màn hình.');status(e.message);if(/hết hạn|xác thực|Mã HS/.test(e.message)){logout();el('parentError').textContent=e.message}});
+  socket.on('connect_error',e=>{blank('Chưa kết nối được màn hình.');status(e.message);if(/hết hạn|xác thực|Mã HS|đã bị khóa/.test(e.message)){logout();el('parentError').textContent=e.message}});
   socket.on('family-error',text=>{logout();el('parentError').textContent=text});
  }
  const account=el('parentUsername');

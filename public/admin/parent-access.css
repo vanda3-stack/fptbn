@@ -1,0 +1,38 @@
+#page-parents [hidden]{display:none!important}
+#page-parents nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 20px;border-bottom:1px solid #2c415c}
+#page-parents nav button{font:inherit;font-size:13px;font-weight:600;cursor:pointer;background:none;border:0;border-bottom:3px solid transparent;color:#9eb6d2;padding:12px 16px}
+#page-parents nav button[aria-pressed=true]{color:#b5d5ff;border-color:#60a5fa;background:#132844;border-radius:8px 8px 0 0}
+#page-parents .analytics-metrics{margin-bottom:18px}
+#page-parents .analytics-metric{padding:14px 18px}
+#page-parents .analytics-metric strong{margin:6px 0 0;font-size:24px}
+#page-parents .analytics-metric span{font-size:12px}
+#page-parents .analytics-metric:first-child strong{color:#67e8c1}
+#page-parents .analytics-filters label:has(input[type=search]){flex:1;min-width:150px}
+#page-parents input[type=search]{width:100%}
+#page-parents .ph-feedback{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;font-size:13px;color:#b6cde8}
+#page-parents .ph-feedback small,#page-parents .ph-note,#page-parents td small{display:block;font-size:12px;line-height:1.65;color:#93adcb}
+#page-parents .ph-note,#page-parents .usage-pages{margin-top:14px}
+#page-parents .ph-list{background:#101e32;border:1px solid #2b415d;border-radius:12px;overflow:auto}
+#page-parents :is(th,td){font-size:13px;padding:13px 12px}
+#page-parents td strong{font-weight:600;color:#e6efff}
+#page-parents td small{margin-top:4px}
+#page-parents .ph-badge{display:inline-block;padding:5px 9px;font-size:12px;font-weight:600;border-radius:6px;color:#bdd6fa;background:#203553}
+#page-parents :is(.live,.allowed){background:#103933;color:#7ee8c7}
+#page-parents :is(.locked,.paused){background:#442c22;color:#ffcd99}
+#page-parents .offline{background:#293347;color:#c2ccdc}
+#page-parents .ph-action{font-size:12px;white-space:nowrap;cursor:pointer;border:1px solid #834556;color:#ffb2b8;background:#381f30;padding:8px 12px;border-radius:7px}
+#page-parents .ph-action.unlock{border-color:#357b75;background:#113630;color:#83e9d2}
+#page-parents button:hover{filter:brightness(1.2)}
+@media(min-width:920px){#page-parents .analytics-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){
+ #page-parents .page-header{display:block}
+ #page-parents .page-header button{margin-top:10px}
+ #page-parents nav{gap:0}
+ #page-parents nav button{flex:1;padding:10px 5px;font-size:12px}
+ #page-parents .ph-list{border:none;background:none}
+ #page-parents :is(table,tbody,tr){display:block;width:100%;min-width:0}
+ #page-parents thead{display:none}
+ #page-parents tr{border:1px solid #2b415d;border-radius:10px;margin-bottom:12px;background:#101e32;padding:8px 12px}
+ #page-parents td{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;text-align:right;border:0;white-space:normal}
+ #page-parents td::before{content:attr(data-label);color:#91aac6;font-size:12px;text-align:left}
+}
