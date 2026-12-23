@@ -8,6 +8,11 @@
     const table = find('.ph-list'), body = find('tbody'), pages = find('.usage-pages');
     const [previous,next] = pages.querySelectorAll('button');
     const modes = {
+        usernames: {
+            headers:['Học sinh','Lớp','Tên mặc định','PH nhập','Trạng thái','Thao tác'],
+            labels:{duplicate:'Trùng tên',custom:'Đã sửa',default:'Mặc định',invalid:'Cần đặt tên',enrolment:'Kiểm tra lớp'},
+            note:'Tên mặc định được ghép từ tên, chữ đầu của họ và tên đệm, rồi đến lớp. Nếu trùng, PH dùng tên kèm 5 số mã HS cho đến khi được cấp tên riêng. Chỉ gửi nội dung ở cột PH nhập cho đúng gia đình.'
+        },
         sessions: {
             headers:['Học sinh','Lớp','Thiết bị PH','Đăng nhập','Trạng thái','Thao tác'],
             labels:{live:'Có tín hiệu HS',waiting:'Chờ học sinh',paused:'Tạm dừng trên lớp',offline:'Đã ngắt kết nối'},
@@ -42,6 +47,85 @@
         table.hidden=metrics.hidden=pages.hidden=true;
         body.replaceChildren(); metrics.replaceChildren(); message.textContent=time.textContent='';
     }
+    const editor=find('#phUsernameEditor'), editForm=editor.querySelector('form');
+    const input=editForm.elements.username, resetName=editor.querySelector('[data-reset]');
+    const error=editor.querySelector('[role=alert]');
+    const suggestion=editor.querySelector('[data-suggest]');
+    let editing=null;
+    function editName(row) {
+        if(saving) return;
+        editing=row;
+        editor.querySelector('.ph-who').textContent=row.full_name+' · '+row.student_code+' · '+row.class_code;
+        editor.querySelector('.ph-original').textContent=row.base || 'Chưa tạo được';
+        resetName.hidden=!row.custom;
+        input.value=row.custom || row.base;
+        suggestion.hidden=true;
+        if (row.status==='duplicate' && /^[A-Z][A-Z0-9]{1,38}$/.test(row.base)) {
+            const taken=new Set(rows.flatMap(r=>[r.base,r.custom]));
+            const proposed=Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ',letter=>row.base+letter).find(name=>!taken.has(name));
+            if (proposed) {
+                suggestion.textContent='Dùng tên gợi ý '+proposed;
+                suggestion.hidden=false;
+                suggestion.onclick=()=>{input.value=proposed;error.textContent='';input.focus();};
+            }
+        }
+        error.textContent='';
+        editor.showModal();input.select();
+    }
+    function usernameCells(r,add) {
+        add(r.base || '—');
+        const group=node('div',null,'ph-key');
+        group.append(node('strong',r.username || 'Cần kiểm tra'));
+        if (r.username) {
+            const copy=node('button','Sao chép','ph-copy');
+            copy.type='button';
+            copy.onclick=async()=>{
+                const version=generation;
+                try {
+                    await navigator.clipboard.writeText(r.username);
+                    if(version===generation)message.textContent='Đã sao chép '+r.username+' của '+r.full_name+'.';
+                } catch {
+                    if(version===generation)message.textContent='Hãy chọn và sao chép tên trực tiếp trong cột PH nhập.';
+                }
+            };
+            group.append(copy);
+        }
+        add(group);
+        add(node('span',modes.usernames.labels[r.status],'ph-badge '+r.status),
+            r.status==='duplicate' && r.custom ? 'Tên riêng '+r.custom+' bị trùng' : '');
+        const edit=node('button','Sửa tên','btn btn-light');
+        edit.type='button';edit.disabled=r.status==='enrolment'||saving;
+        edit.setAttribute('aria-label','Sửa tên PH · '+r.full_name+' '+r.student_code);
+        edit.onclick=()=>editName(r);
+        add(edit);
+    }
+    async function saveName(reset) {
+        if (!editing || saving || !visible()) return;
+        const row=editing;
+        if (reset&&!window.confirm('Khôi phục tên mặc định cho '+row.full_name+' ('+row.student_code+')? Nếu bị trùng, PH sẽ cần thêm 5 số mã học sinh.')) return;
+        const version=++generation, auth=token();
+        saving=busy=true;error.textContent='';
+        for(const control of editForm.elements)control.disabled=true;
+        try {
+            const data=await request('parents/usernames/'+row.student_id,{method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({username:reset?null:input.value,previous:row.custom,base:row.base})});
+            if (version!==generation || token()!==auth) return;
+            editor.close();
+            saving=busy=false;
+            await load('Đã cập nhật '+row.full_name+' ('+row.student_code+'). '+(data.username?'PH nhập '+data.username+'.':'Cần kiểm tra lại tên đăng nhập.'));
+        } catch (err) {
+            if (version===generation) error.textContent=err.message;
+        } finally {
+            if (version===generation) saving=busy=false;
+            for(const control of editForm.elements)control.disabled=false;
+        }
+    }
+    input.oninput=()=>{error.textContent='';};
+    editForm.onsubmit=e=>{e.preventDefault();saveName(false);};
+    resetName.onclick=()=>saveName(true);
+    editor.querySelector('[data-cancel]').onclick=()=>editor.close();
+    editor.oncancel=e=>{if(saving)e.preventDefault();};
+    editor.onclose=()=>{editing=null;editForm.reset();};
     function show(index) {
         page=Math.max(0,Math.min(index,Math.ceil(filtered.length/size)-1));
         body.replaceChildren();
@@ -57,6 +141,7 @@
             }
             add(node('strong',r.full_name),r.student_code);
             add(r.class_code || '—');
+            if (mode==='usernames') {usernameCells(r,add);continue;}
             if (mode==='history') {add(stamp(r.login_at));continue;}
             if (mode==='sessions') {
                 add(r.device,r.connections>1?r.connections+' kết nối':'');
@@ -80,8 +165,19 @@
         const q=fold(keyword.value);
         filtered=rows.filter(r=>(!state.value || r.status===state.value)
             && (!gradeClass.value || r.class_code===gradeClass.value)
-            && fold(r.full_name+' '+r.student_code).includes(q));
+            && fold([r.full_name,r.student_code,r.username,r.base,r.custom].join(' ')).includes(q));
         const count=key=>filtered.filter(r=>r.status===key).length;
+        if (mode==='usernames') {
+            metrics.replaceChildren();
+            const conflicts=filtered.filter(r=>r.status==='duplicate');
+            for (const [label,value] of [['Học sinh',new Set(filtered.map(r=>r.student_id)).size],
+                ['Nhóm tên trùng',new Set(conflicts.map(r=>r.custom || r.base)).size],
+                ['HS trùng tên',conflicts.length],['Đã sửa tên',count('custom')]]) {
+                const card=node('article',null,'analytics-metric');
+                card.append(node('span',label),node('strong',value));metrics.append(card);
+            }
+            metrics.hidden=false;
+        }
         if (mode==='sessions') {
             metrics.replaceChildren();
             const online=filtered.filter(r=>r.connections);
@@ -153,6 +249,7 @@
         day.parentElement.hidden=mode!=='history';
         day.required=mode==='history'; day.max=today(); day.value ||= day.max;
         state.parentElement.hidden=mode==='history';
+        keyword.placeholder=mode==='usernames'?'Tên HS, mã HS hoặc tên đăng nhập':'Tìm tên hoặc mã HS';
         state.replaceChildren(new Option('Tất cả',''));
         for (const [value,label] of Object.entries(modes[mode].labels)) state.add(new Option(label,value));
         gradeClass.replaceChildren(new Option('Tất cả lớp',''));
@@ -173,14 +270,17 @@
     };
     function leave() {
         clearInterval(timer);clear();form.reset();day.value='';
+        if (editor.open) editor.close();
+        suggestion.textContent='';suggestion.onclick=null;
+        editor.querySelector('.ph-who').textContent=editor.querySelector('.ph-original').textContent=error.textContent='';
         gradeClass.replaceChildren(new Option('Tất cả lớp',''));
     }
     for (const item of document.querySelectorAll('.menu-item')) item.addEventListener('click',()=>{
         leave();
         if (item.dataset.page!=='parents') return;
-        select('sessions');
+        select('usernames');
         timer=setInterval(()=>{if(mode==='sessions')load();},10000);
     });
-    document.addEventListener('visibilitychange',()=>{if(visible()&&form.checkValidity())load();});
+    document.addEventListener('visibilitychange',()=>{if(visible()&&!editor.open&&form.checkValidity())load();});
     window.addEventListener('fptbn-admin-logout',leave);
 })();

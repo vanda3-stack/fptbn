@@ -1718,7 +1718,7 @@ tbody tr:hover {
 
 <link rel="stylesheet" href="/admin/admin-console.css?v=20261125-dark">
 <link rel="stylesheet" href="/admin/classroom-usage.css?v=20261216">
-<link rel="stylesheet" href="/admin/parent-access.css?v=20261223">
+<link rel="stylesheet" href="/admin/parent-access.css?v=20261223-names">
 <style>
 #parentUsage>summary{cursor:pointer;font-size:16px;font-weight:600;color:#d7e8ff}
 #parentUsage>p{font-size:13px;color:#b0c6e1;line-height:1.65;margin:14px 0}
@@ -2083,7 +2083,8 @@ tbody tr:hover {
                     <button class="btn btn-light" id="parentSummary" type="button">Thống kê &amp; xuất CSV ↗</button>
                 </div>
                 <nav aria-label="Quản lý đăng nhập phụ huynh">
-                    <button type="button" data-mode="sessions" aria-pressed="true">Phiên hiện tại</button>
+                    <button type="button" data-mode="usernames" aria-pressed="true">Tên đăng nhập</button>
+                    <button type="button" data-mode="sessions" aria-pressed="false">Phiên hiện tại</button>
                     <button type="button" data-mode="history" aria-pressed="false">Lịch sử đăng nhập</button>
                     <button type="button" data-mode="access" aria-pressed="false">Quyền đăng nhập</button>
                 </nav>
@@ -2099,6 +2100,23 @@ tbody tr:hover {
                 <div class="ph-list table-wrapper" hidden><table><thead><tr></tr></thead><tbody></tbody></table></div>
                 <div class="usage-pages" hidden><button type="button" class="btn btn-light">Trang trước</button><span></span><button type="button" class="btn btn-light">Trang sau</button></div>
                 <p class="ph-note"></p>
+                <dialog id="phUsernameEditor" aria-labelledby="phEditorTitle">
+                    <form>
+                        <h3 id="phEditorTitle">Sửa tên đăng nhập PH</h3>
+                        <p class="ph-who"></p>
+                        <p>Tên mặc định <strong class="ph-original"></strong></p>
+                        <label>Tên đăng nhập riêng<input name="username" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" required aria-describedby="phNameRules"></label>
+                        <button type="button" class="ph-copy" data-suggest hidden></button>
+                        <p id="phNameRules">Dùng 3–40 chữ cái và chữ số, bắt đầu bằng chữ cái và có ít nhất một chữ số. Ví dụ <strong>VANDA9A3A</strong>.</p>
+                        <p>Khi lưu, các phiên PH của học sinh này sẽ kết thúc. Thầy cô cần gửi tên mới cho gia đình.</p>
+                        <p role="alert"></p>
+                        <div class="ph-edit-actions">
+                            <button type="button" class="btn btn-light" data-reset>Khôi phục mặc định</button>
+                            <button type="button" class="btn btn-light" data-cancel>Hủy</button>
+                            <button type="submit" class="btn btn-primary">Lưu tên</button>
+                        </div>
+                    </form>
+                </dialog>
             </section>
             <section id="page-analytics" class="page"><div class="page-header"><div><div class="admin-kicker">Dữ liệu hoạt động</div><h2>Thống kê & báo cáo</h2><p>Theo dõi mức sử dụng, hoạt động học tập và xuất số liệu tổng hợp.</p></div></div>
                 <details class="analytics-card" id="parentUsage">
@@ -8673,7 +8691,7 @@ async function importSchoolExcel() {
 <script src="/admin/parent-usage.js?v=20261223"></script>
 <script src="/admin/teacher-growth-access.js?v=20261130-integrated"></script>
 <script src="/admin/admin-shell.js?v=20261223-parents"></script>
-<script src="/admin/parent-access.js?v=20261223"></script>
+<script src="/admin/parent-access.js?v=20261223-names"></script>
 
 </body>
 
