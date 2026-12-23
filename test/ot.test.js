@@ -36,6 +36,13 @@ test('Outline-based grading is computed by the server, saved, idempotent and exc
   assert.equal(a.status,200);assert.equal(a.body.result.detail.grading.points,10);assert.equal(a.body.result.detail.assessment,'outline_rubric');assert.equal(a.body.result.detail.completion.completed,true);
   assert.equal(JSON.parse(h.attempts.get(id).detail_json).grading.points,10);
   a=await h.request('post','/packs/:id/attempts',{id,kind:'writing',essay:0,text:'Bài khác'},t,params);assert.equal(a.body.result.detail.grading.points,10);assert.equal(h.attempts.size,1);
+  const writingId=crypto.randomUUID(),text=ideas.join('\n').toLowerCase().replace(/[.,]/gu,'  ')+' . có thể xúc phạm người khác.';
+  a=await h.request('post','/packs/:id/attempts',{id:writingId,kind:'writing',essay:0,text},t,params);
+  const saved=JSON.parse(h.attempts.get(writingId).detail_json);
+  assert.equal(saved.text,text);assert.equal(saved.grading.points,9.5);
+  assert.deepEqual(saved.grading.idea_points,[2,2,2,1.5,2]);
+  assert.equal(saved.assessment,'outline_rubric');assert.equal(saved.completion.completed,true);
+  assert.equal(saved.completion.pending,false);
   a=await h.request('post','/packs/:id/attempts',{id:crypto.randomUUID(),kind:'speech',essay:0,text:ideas.join('\n')+' Có thể xúc phạm người khác.'},t,params);
   assert.equal(a.body.result.detail.grading.points,null);assert.equal(a.body.result.detail.completion.completed,false);assert.equal(a.body.result.detail.completion.pending,true);
  }finally{h.close()}

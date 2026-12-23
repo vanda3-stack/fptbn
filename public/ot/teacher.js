@@ -64,7 +64,7 @@ function previewWriting(delay=0){
     const share=10/r.groups.length/g.criteria.length;
     const tag=r.profile?'Tiêu chí riêng':g.manual?'Giáo viên điều chỉnh':g.example?'Ví dụ · Đề xuất tự động':'Đề xuất tự động';
     node.innerHTML=`<b>${tag} · ${point(10/r.groups.length)} điểm</b><ol style="overflow-wrap:anywhere">${g.criteria.map(c=>`<li>${E([c.label,...(c.alternatives||[])].join(' hoặc '))} <strong>· ${point(share)} đ</strong></li>`).join('')}</ol>`+
-     (g.example?'<p class="small muted">Ví dụ khác chưa nhận diện được có thể cần giáo viên đối chiếu.</p>':'');
+     (g.example?'<p class="small muted">Ví dụ chưa nhận diện được sẽ nhận 0 điểm cho phần đó. Thầy cô có thể bổ sung cách diễn đạt tương đương.</p>':'');
     $('[data-adjust="'+key+'"]').hidden=!!r.profile;
     $('[data-use="'+key+'"]').onclick=()=>{
      const field=$('[data-custom="'+key+'"]');

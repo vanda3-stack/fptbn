@@ -25,23 +25,61 @@ test('Whole-answer practice splits new outlines, normalizes punctuation, equival
  assert.equal(mark(other,'Mở trình duyệt').points,5);
  assert.equal(grade(search,{text:'Nhấn Enter'},'speech').method,'keywords_v2');
 });
-test('Contradictions are pending and cannot trigger completion, or become a zero in reports',()=>{
+test('Conflicting components score zero while independent credit persists in reports',()=>{
  const e=essay(['Không chia sẻ mật khẩu cho người khác.']);
  assert.equal(mark(e,'Nên chia sẻ mật khẩu cho người khác').points,0);
  assert.equal(mark(e,'Đừng chia sẻ mật khẩu cho người khác').points,10);
- for(const [question,text] of [[e,'Không chia sẻ mật khẩu cho người khác. Chia sẻ mật khẩu cho người khác.'],[search,'Nhấn Enter. Không nhấn Enter.']]){
-  const grading=mark(question,text);assert.equal(grading.points,null);
+ for(const [question,text,points] of [
+  [e,'Không chia sẻ mật khẩu cho người khác. Chia sẻ mật khẩu cho người khác.',0],
+  [search,'Nhấn Enter. Không nhấn Enter.',0],
+  [search,'Nhập từ khóa vào ô tìm kiếm. Nhấn Enter. Không nhấn Enter.',5]
+ ]){
+  const grading=mark(question,text);assert.equal(grading.points,points);
+  assert.equal(grading.pending,false);assert.equal(grading.needs_review,false);
+  assert.equal(grading.feedback[0].components.at(-1).status,'unclear');
   assert.equal(completion('writing',{grading},question).completed,false);
   const student={student_code:'S',class_code:'C'};
   const result=report([student],{questions:[],essays:[question]},[{...student,kind:'writing',essay_index:0,detail_json:JSON.stringify({grading})}]);
-  assert.equal(result[0].part3_essay_score,null);
+  assert.equal(result[0].part3_essay_score,points);
  }
+});
+test('Social-network practice accepts equivalent study examples, lowercase and loose punctuation on old and new outlines',()=>{
+ const e=essay(['Kết nối, giữ liên lạc với mọi người; chia sẻ và trao đổi thông tin.',
+  'Ví dụ: Các bạn sử dụng nhóm học tập trên zalo để trao đổi bài tập.'],
+  'Em hãy nêu mục đích sử dụng mạng xã hội và ví dụ về việc sử dụng mạng xã hội hỗ trợ học tập.');
+ const purpose='Kết nối giữ liên lạc chia sẻ và trao đổi thông tin .';
+ const example='Ví dụ : Các bạn sử dụng nhóm học tập trên zalo để trao đổi học tập .';
+ const text=purpose+'\n'+example;
+ for(const item of [e,{...e,writingRubric:build(e)}]){
+  for(const s of [text,text.toLowerCase().replaceAll('.',''),text.toUpperCase().replaceAll(' ','   '),
+   text.toLowerCase().replace('lạc','lạc,,,').replace('zalo','zalo,'),
+   purpose+' Em dùng Facebook để thảo luận bài học.']){
+   const g=mark(item,s);
+   assert.deepEqual(g.idea_points,[5,5],s);assert.equal(g.points,10);assert.equal(g.pending,false);
+   assert.equal(completion('writing',{grading:g},item).completed,true);
+  }
+  assert.equal(mark(item,purpose).points,5);
+  assert.equal(mark(item,'Chia sẻ và trao đổi thông tin. '+example).points,7.5);
+  assert.equal(mark(item,purpose+' Ví dụ: Nhóm học tập trên Zalo để chơi game.').points,5);
+  assert.equal(mark(item,purpose+' Ví dụ: Không dùng Zalo để trao đổi bài tập.').points,5);
+  assert.equal(mark(item,'Ví dụ: Em chơi bóng.').points,0);
+ }
+});
+test('Punctuation in prose is optional. Decimal values, negations and teacher choices remain significant',()=>{
+ const e=essay(['Sử dụng máy tính.','Không chia sẻ mật khẩu.']);
+ assert.equal(mark(e,'sử, dụng    máy tính, không chia sẻ mật khẩu').points,10);
+ assert.equal(mark(e,'sử dụng máy tính, chia sẻ mật khẩu').points,5);
+ assert.equal(mark(essay(['Kết quả là 2,5.']),'kết quả là 25').points,0);
+ const custom=essay(['Kết nối, giữ liên lạc với mọi người.'],'Mạng xã hội dùng để làm gì?');
+ custom.writingCriteria=['Kết nối, giữ liên lạc với mọi người'];
+ assert.equal(mark(custom,'kết nối giữ liên lạc').points,0);
 });
 test('Separate example evidence, alternative examples and equations keep their meaning',()=>{
  const e=essay(['Internet là hệ thống mạng liên kết các mạng máy tính trên khắp thế giới.',
  'Ví dụ: Em sử dụng Internet để tìm tài liệu ôn tập môn Tin học.'],'Internet là gì? Nêu ví dụ sử dụng Internet phục vụ học tập.');
  assert.equal(mark(e,'Internet là mạng lưới kết nối các mạng máy tính trên toàn cầu. Em xem bài giảng trực tuyến.').points,10);
- assert.equal(mark(e,'Ví dụ: Em làm dự án nhóm qua thư điện tử.').pending,true);
+ assert.equal(mark(e,'Ví dụ: Em làm dự án nhóm qua thư điện tử.').pending,false);
+ assert.equal(mark(e,e.ideas[0]+' Ví dụ: Em đi chơi.').points,5);
  const types=essay(['Kiểu số, kiểu xâu và kiểu lôgic.','Ví dụ: “Xin chào” thuộc kiểu xâu.'],'Kể tên ba kiểu dữ liệu và lấy ví dụ.');
  assert.equal(mark(types,types.ideas[1]).points,5);
  const formula=essay(['S = a × b.']);
@@ -56,7 +94,7 @@ test('Lists allow independent order, respect explicit sequence, propagate partia
  const e=essay([a]),t='Lưu file. Kiểm tra. Nhập số. Mở tệp.';
  const g=mark(e,t);assert.equal(g.points,8);
  assert.equal(completion('writing',{grading:g},e).completed,true);
- assert.equal(mark({...e,q:'Nêu theo đúng thứ tự.'},t).points,null);
+ assert.equal(mark({...e,q:'Nêu theo đúng thứ tự.'},t).points,2);
  assert.equal(mark(e,'lưu tệp. lưu tệp.').points,2);
 });
 test('Only validated teacher overrides persist. A derived rubric alone never changes pack identity',()=>{
@@ -113,9 +151,12 @@ test('Student writing result renders each missing part, scores and a fresh retry
  };
  const el=s=>w.document.querySelector(s);
  el('#essayTab-writing').click();el('#essayReady').click();
- el('#essayText').value='Nhấn Enter <img src=x>';
+ assert.equal(el('#essayText').getAttribute('autocapitalize'),'off');
+ el('#essayText').value='Nhập từ khóa vào ô tìm kiếm. Nhấn Enter. Không nhấn Enter <img src=x>';
  await w.check();
  assert.equal(el('.essay-result-columns img'),null);
+ assert.doesNotMatch(el('#app').textContent,/Cần xác nhận|Chưa có điểm tổng/);
+ assert.match(el('.play-final-score').textContent,/Điểm: 5/);
  assert.match(el('.essay-feedback').textContent,/0\/5 đ/);
  assert.match(el('.essay-feedback').textContent,/5\/5 đ/);
  assert.equal(el('#essayResultNext'),null);
