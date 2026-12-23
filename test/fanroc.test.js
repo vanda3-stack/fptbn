@@ -39,7 +39,7 @@ for(const [name,userAgent,platform,maxTouchPoints,expected,hint] of profiles){
         assert.equal(d.querySelector('[role=tab]').id,'tab-'+expected);
         assert.equal(d.querySelector('[role=tab][aria-selected=true]').id,'tab-'+expected);
         assert.equal(d.querySelector('#recommended-'+expected).hidden,false);
-        assert.equal(d.querySelector('#quick-download').href,'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.4/'+(expected==='macos'?'TiFa_0.9.4_universal.dmg':'TiFa_0.9.4_x64-setup.exe'));
+        assert.equal(d.querySelector('#quick-download').href,'https://github.com/ThingEdu/thingbot-sim/releases/download/fanroc-v0.9.8/'+(expected==='macos'?'TiFa_0.9.8_universal.dmg':'TiFa_0.9.8_x64-setup.exe'));
         // Keyboard navigation follows the reordered, visible tab sequence.
         d.querySelector('[role=tab]').dispatchEvent(new dom.window.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
         assert.equal(d.querySelectorAll('[role=tab]')[1].getAttribute('aria-selected'),'true');
@@ -76,7 +76,7 @@ test('FANROC static route redirects /fanroc, serves assets and retains all local
       assert.equal(d.querySelector('.school-logo').alt,'FPT Schools');
       const downloads=[...d.querySelectorAll('a[href*="/releases/download/"]')];
       assert.equal(downloads.length,3);
-      for(const a of downloads) assert.match(a.href,/\/fanroc-v0\.9\.4\/TiFa_0\.9\.4_(x64-setup\.exe|x64_en-US\.msi|universal\.dmg)$/);
+      for(const a of downloads) assert.match(a.href,/\/fanroc-v0\.9\.8\/TiFa_0\.9\.8_(x64-setup\.exe|x64_en-US\.msi|universal\.dmg)$/);
       const urls=new Set([...d.querySelectorAll('[src],link[href],a[href]')].map(n=>n.getAttribute('src')||n.getAttribute('href')).filter(u=>u&&!u.startsWith('#')&&!/^[a-z][a-z\d+.-]*:/i.test(u)));
       for(const url of urls){
         const r=await fetch(new URL(url,base+'/fanroc/'));
@@ -85,4 +85,42 @@ test('FANROC static route redirects /fanroc, serves assets and retains all local
       }
     }finally{dom.window.close();}
   }finally{await new Promise(resolve=>server.close(resolve));}
+});
+
+test('FANROC links open the correct competition guide and match issues are searchable',()=>{
+  const dom=open({userAgent:'Android',platform:'Linux',maxTouchPoints:5});
+  try{
+    const w=dom.window,d=w.document;
+    for(const id of ['to-chuc-thi','thi-lan','thi-online']){
+      const guide=d.getElementById(id);
+      assert.equal(guide.open,false);
+      d.querySelector('.match-links a[href="#'+id+'"]').click();
+      assert.equal(guide.open,true);
+      guide.open=false;
+    }
+    w.history.replaceState(null,'','#thi-online');
+    w.dispatchEvent(new w.Event('hashchange'));
+    assert.equal(d.getElementById('thi-online').open,true);
+    assert.match(d.getElementById('thi-online').textContent,/6 ký tự/);
+    assert.match(d.getElementById('thi-online').textContent,/không tính vào giải/);
+    assert.match(d.getElementById('thi-lan').textContent,/địa chỉ IP/);
+    assert.ok(d.querySelector('#to-chuc-thi a[href="https://tifa.thing.io.vn/giai/"]'));
+    d.querySelector('[data-error-filter="match"]').click();
+    const input=d.getElementById('error-search');
+    input.value='phong lan';
+    input.dispatchEvent(new w.Event('input'));
+    const results=d.querySelectorAll('[data-error-group]:not([hidden])');
+    assert.equal(results.length,1);
+    assert.equal(results[0].dataset.errorGroup,'match');
+  }finally{dom.window.close();}
+});
+
+test('FANROC practice guide and landing page point to the same TiFa installers',()=>{
+  const landing=new JSDOM(html);
+  const guide=new JSDOM(fs.readFileSync(path.join(root,'fanroc/huong-dan.html'),'utf8'));
+  try{
+    const urls=dom=>[...new Set([...dom.window.document.querySelectorAll('a[href*="/releases/"]')].map(a=>a.href))].sort();
+    assert.deepEqual(urls(guide),urls(landing));
+    assert.ok(urls(landing).includes('https://github.com/ThingEdu/thingbot-sim/releases/tag/fanroc-v0.9.8'));
+  }finally{landing.window.close();guide.window.close();}
 });
