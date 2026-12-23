@@ -7,14 +7,14 @@ test('each parent login starts a fresh journal; reconnection preserves it and an
     const app = express(), server = http.createServer(app), io = new Server(server), sockets = [];
     const history = require('../lib/family-attention-history')(), child = {id: 1, student_code: 'FBN20310', full_name: 'Demo', class_code: '9A3'};
     app.use(express.json());
-    const mounted = require('../lib/ot-family')(app, {io, attentionHistory: history, lookup: async () => child, authenticateStudent: async () => child});
+    const mounted = require('../lib/ot-family')(app, {io, db:{query:async()=>[[child]]}, attentionHistory: history, lookup: async () => child, authenticateStudent: async () => child});
     await new Promise(r => server.listen(0, '127.0.0.1', r)); const url = 'http://127.0.0.1:' + server.address().port;
     function event(s, name, predicate = () => true) {return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {s.off(name, handler);reject(Error('Timeout ' + name));}, 2000);
         function handler(data) {if (!predicate(data)) return;clearTimeout(timer);s.off(name, handler);resolve(data);}
         s.on(name, handler);
     });}
-    async function login() {const res = await fetch(url + '/api/ot/parent/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: 'FBN20310PH'})});return (await res.json()).token;}
+    async function login() {const res = await fetch(url + '/api/ot/parent/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username: 'demo9a3'})});assert.equal(res.status,200);return (await res.json()).token;}
     async function parent(token) {
         const s = client(url + '/ot-family', {auth: {role: 'parent', token}, autoConnect: false, reconnection: false, transports: ['websocket']});
         sockets.push(s);const state = event(s, 'study-status');s.connect();return {socket: s, state: await state};

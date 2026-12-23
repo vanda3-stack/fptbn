@@ -11,10 +11,14 @@ function setup({capture = 'unsupported', duplicate = false, userAgent = ''} = {}
     const track = {getSettings: () => ({displaySurface: 'monitor'}), addEventListener() {}};
     const stream = {active: true, getVideoTracks: () => [track], getTracks: () => [track]};
     const socket = {connected: true, on(name, fn) {handlers[name] = fn;}, emit(name, data) {sent.push({name, data});}};
-    const context = {io: () => socket, navigator: capture === 'unsupported' ? {maxTouchPoints: 5} : {userAgent, maxTouchPoints: 5, mediaDevices: {getDisplayMedia() {}}},
+    function listen(name,fn){
+        const previous=lifecycle[name];
+        lifecycle[name]=previous ? (...args)=>{previous(...args);fn(...args);} : fn;
+    }
+    const context = {performance, setInterval() {}, queueMicrotask, io: () => socket, navigator: capture === 'unsupported' ? {maxTouchPoints: 5} : {userAgent, maxTouchPoints: 5, mediaDevices: {getDisplayMedia() {}}},
         FPTBNScreenCapture: {async capture() {captures++; if (capture === 'not-supported') throw Object.assign(new Error('Unsupported'), {name: 'NotSupportedError'}); if (capture === 'denied') throw Object.assign(new Error('Permission denied'), {name: 'NotAllowedError'}); return stream;}},
-        document: {getElementById: element, addEventListener(name, fn) {lifecycle[name] = fn;}},
-        window: {addEventListener(name, fn) {lifecycle[name] = fn;}, dispatchEvent(event) {events.push(event);}},
+        document: {getElementById: element, addEventListener:listen},
+        window: {addEventListener:listen, dispatchEvent(event) {events.push(event);}},
         CustomEvent: class {constructor(type, options) {this.type = type; this.detail = options.detail;}},
         console: {log() {}, error() {}, warn() {}}, alert(message) {alerts.push(message);},
         fetch: async url => ({ok: true, json: async () => url.endsWith('/session-check') ? {success: true, alreadyActive: duplicate} : {success: true, student: {id: 1, student_code: 'FBN12345', full_name: 'HS', class_id: 1, class_code: '9A3', school_year: '2026-2027'}}})};

@@ -171,13 +171,14 @@ test('EXAM proctors retain separate peers when one teacher retries',async()=>{
 
 test('student requests recovery when teacher transport connects but no frame is decoded',async()=>{
     const f=fixture('student');try {
+        const existingTimers=[...f.timers.tasks.keys()];
         await f.api.answerTeacherScreen({...offer('v'),type:'teacher-screen'});
         const p=f.api.getTeacherPeer();p.ontrack({streams:[{}]});p.connectionState='connected';p.onconnectionstatechange();
         assert.equal(f.w.document.getElementById('waitingTeacher').style.display,'block');
         await f.timers.advance(15000);
         const request=f.sent.find(x=>x.event==='webrtc-retry');assert.equal(request.data.negotiationId,'v');
         p.frames=1;await f.timers.advance(1000);assert.equal(f.w.document.getElementById('waitingTeacher').style.display,'none');
-        f.api.closeTeacherPeer();assert.equal(f.timers.tasks.size,0);
+        f.api.closeTeacherPeer();assert.deepEqual([...f.timers.tasks.keys()],existingTimers);
     } finally {f.close();}
 });
 

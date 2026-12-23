@@ -46,7 +46,7 @@ test('unsupported devices authenticate revision without publishing a nonexistent
 
 test('the main classroom starts family publishing on its first room confirmation', async () => {
     const code = fs.readFileSync('public/js/student.js', 'utf8');
-    const block = code.slice(code.indexOf('"class-info",'), code.indexOf('"student-join-error",'));
+    const block = code.slice(code.lastIndexOf('"class-info",'), code.indexOf('"student-join-error",'));
     const calls = [], context = {joinedClass: true, screenStream: {active: true}, classroomViewOnly: false,
         studentCode: 'FBN12345', studentName: 'HS', studentClassCode: '', studentClassName: '', studentSchoolYear: '',
         studentBadge: {}, studentStatus: {}, console: {log() {}},

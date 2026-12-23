@@ -23,17 +23,17 @@ test("exam page provides room information without external resource cards", () =
     assert.match(page, /src="\/js\/student\.js/);
 });
 
-test("EXAM and CLB rosters show online participants while ordinary classes keep absence filter", () => {
+test("EXAM and CLB rosters show all participants while ordinary classes keep absence filter", () => {
     const page = html("x.html");
     assert.match(page, /exam\?"👥 Học sinh tham gia phòng thi"/);
-    assert.match(page, /filter=\["EXAM","CLB"\]\.includes\(cls\)\?"online":"missing"/);
+    assert.match(page, /filter=\["EXAM","CLB"\]\.includes\(cls\)\?"all":"missing"/);
     assert.match(page, /isMixedRoom/);
     assert.match(page, /Học sinh tham gia CLB/);
-    assert.match(page, /tabs\.hidden=exam/);
+    assert.match(page, /rosterMissing"\)\.hidden=exam/);
     assert.match(page, /s\.original_class/);
     assert.match(page, /s\.student_code/);
-    assert.match(page, /socket\.on\("student-joined",refresh\)/);
-    assert.match(page, /socket\.on\("student-left",refresh\)/);
+    assert.match(page, /for\(const event of \["student-joined","student-left","student-removed","student-connection-paused","student-paper"\]\)/);
+    assert.match(page, /socket\.on\(event,handlePresence\)/);
     const inline = [...page.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
         .map(match => match[1]).filter(script => script.trim());
     for (const script of inline) new vm.Script(script);
@@ -104,12 +104,12 @@ test("the teacher grid drops a disconnected student silently and shows them agai
     const events = new Map(), studentNames = new Map(), cards = new Set();
     const context = {
         console: {log() {}}, socket: {on: (event, callback) => events.set(event, callback)},
-        studentNames, teacherStream: null, updateCount() {},
+        studentNames, paperOnlyCards:new Set(), teacherStream: null, updateCount() {},
         updateStudentCard(student) {studentNames.set(student.id, student.name);cards.add(student.id);},
         removeStudent(id) {studentNames.delete(id);cards.delete(id);},
         showStudentLeftAlert() {assert.fail("a transport pause must never report an exit");}
     };
-    const start = source.indexOf('socket.on("student-connection-paused"');
+    const start = source.indexOf('function handlePausedStudent(');
     const end = source.indexOf('socket.on(\n    "student-screen-ready"', start);
     vm.runInNewContext(source.slice(start, end), context);
     const student = {id: "before", name: "HS"};
