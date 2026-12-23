@@ -57,3 +57,28 @@ test('Action tables are graded on the server, reject incomplete and wrong-mode s
   assert.equal(report[0].question_scores[0].score,50/6);assert.equal(report[0].question_scores[0].attempts,1);
  }finally{h.close()}
 });
+test('Teacher preview is authenticated and matches server scoring of existing Word uploads',async()=>{
+ const h=harness();
+ try{
+  const ideas=['Nhập từ khóa vào ô tìm kiếm rồi nhấn Enter.'],templates=ideas.map(s=>C.cloze(s));
+  const e={q:'Nêu cách tìm kiếm.',ideas,templates,keywords:templates.map(C.blanks)};
+  const path='/teacher/writing-rubrics',body={essays:[e]};
+  assert.equal((await h.request('post',path,body)).status,401);
+  const preview=await h.request('post',path,body,'teacher');
+  assert.equal(preview.status,200);assert.equal(preview.body.rubrics[0].groups[0].criteria.length,2);
+  assert.equal((await h.request('post',path,{essays:[{...e,writingCriteria:['~']}]},'teacher')).status,400);
+  h.pack.content_json=JSON.stringify({questions:[],essays:[e]});
+  const login=await h.request('post','/login',{student_code:'FBN12345'});
+  const token=login.body.token,params={id:h.pack.id};
+  const b={id:crypto.randomUUID(),kind:'writing',essay:0,text:'Bấm Enter',grading:{points:10},writingRubric:{groups:[]}};
+  const res=await h.request('post','/packs/:id/attempts',b,token,params);
+  const d=res.body.result.detail;
+  assert.equal(d.grading.points,5);assert.equal(d.completion.completed,false);
+  assert.equal(d.grading.feedback[0].components[1].points,5);
+  assert.equal(d.grading.feedback[0].components[1].label,preview.body.rubrics[0].groups[0].criteria[1].label);
+  for(const text of ['Nhập từ khóa vào ô tìm kiếm rồi nhấn Enter','Bài khác']){
+   const retry=await h.request('post','/packs/:id/attempts',{...b,text},token,params);
+   assert.deepEqual(retry.body.result.detail,d);
+  }
+ }finally{h.close();}
+});

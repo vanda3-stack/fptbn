@@ -11,11 +11,11 @@ test('Điền từ: gợi ý số từ không phải điều kiện chặn nộp
   assert.equal(hints.info('thông tin chính xác', 'thông tin rất chính xác').required, 4);
   assert.equal(hints.info('thông tin chính xác', 'thông tin rất chính xác').entered, 5);
   assert.doesNotMatch(studentSource, /OTBlankHints\.mismatch\s*\(/);
-  assert.match(studentSource, /Hệ thống vẫn chấm theo nội dung đáp án/);
+  assert.doesNotMatch(studentSource, /data-essay-blank/);
 });
-test('Điền từ: các ô bắt buộc có nội dung trước khi kiểm tra', () => {
-  assert.match(studentSource, /Em hãy điền đủ các ô trước khi kiểm tra/);
-  assert.match(studentSource, /d\.answers\[i\]\?\.trim\(\)/);
+test('Viết lại câu thay cho điền từ, buộc nhập nội dung', () => {
+  assert.match(studentSource, /Em hãy viết câu trả lời trước khi kiểm tra/);
+  assert.match(studentSource, /!d\.text\.trim\(\)/);
 });
 test('Điền từ: đối chiếu theo nội dung, bỏ qua khác biệt hoa thường và dấu câu', () => {
   assert.deepEqual(core.checkBlanks(['[[Thông tin chính xác]]'], ['thông tin chính xác!']), [true]);
@@ -26,7 +26,8 @@ test('Điền từ: thứ tự ô trống và kết quả đúng sai bảo toàn
   assert.deepEqual(templates.flatMap(core.blanks), ['máy tính', 'Internet', 'thông tin']);
   assert.deepEqual(core.checkBlanks(templates, ['máy tính', 'internet', 'thông tin']), [true,true,true]);
 });
-test('Điền từ: tiếp tục gửi API và hiển thị đáp án cho ô sai', () => {
+test('Viết lại câu gửi API và hiển thị từng tiêu chí', () => {
   assert.match(studentSource, /await api\('\/packs\/'\+pack\.id\+'\/attempts',body\)/);
-  assert.match(studentSource, /essay-correction/);
+  assert.match(studentSource, /Đối chiếu từng ý/);
+  assert.match(studentSource, /f\.components\.map/);
 });

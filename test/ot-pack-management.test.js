@@ -60,3 +60,22 @@ test('Cleared publication disappears from student documents and can be sent agai
  await routes['POST /teacher/packs/:id/document'](req({document_url:'https://example.com/final.pdf',expected_revision:3}),{json(){}});
  assert.equal((await list())[0].document_url,'https://example.com/final.pdf');
 });
+test('Pack writes compile teacher criteria server-side, preserve old identities and isolate later edits',async()=>{
+ const e={q:'Em cần làm gì?',ideas:['Nhập tên rồi nhấn Enter.'],templates:['Nhập tên rồi [[nhấn Enter]].'],keywords:[['Enter']]};
+ const original={...content,essays:[e]},record={...row,content_json:JSON.stringify(original)};
+ const f=setup({record});let result;
+ const input={...body,content:structuredClone(original)};
+ input.content.essays[0].writingRubric={version:1,groups:[]};
+ await f.routes['POST /teacher/packs'](req(input),{json(){}});
+ const saved=JSON.parse(f.calls.find(([sql])=>sql.startsWith('INSERT INTO ot_packs'))[1][5]);
+ assert.equal(saved.essays[0].writingRubric.groups[0].criteria.length,2);
+ await f.routes['PUT /teacher/packs/:id'](req(input),{json:x=>result=x});
+ assert.equal(result.id,'old');assert.equal(result.new_version,false);
+ input.content.essays[0].writingCriteria=['Gõ tên ~ Nhập tên\nNhấn Enter ~ Xác nhận'];
+ await f.routes['PUT /teacher/packs/:id'](req(input),{json:x=>result=x});
+ assert.equal(result.new_version,true);assert.notEqual(result.id,'old');
+ const inserted=f.calls.filter(([sql])=>sql.startsWith('INSERT INTO ot_packs'));
+ assert.equal(inserted.length,2);
+ const latest=JSON.parse(inserted[1][1][5]);
+ assert.deepEqual(latest.essays[0].writingRubric.groups[0].criteria[1].alternatives,['Xác nhận']);
+});

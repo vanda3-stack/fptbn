@@ -6,8 +6,8 @@ test('Whole answer practice awards half a point per idea, accepts alternatives a
 test('Legacy per-idea inputs cannot borrow keywords from another answer box',()=>{
  assert.equal(grade(essay,{texts:['máy tính','lưu file','internet','dữ liệu','an toàn']}).points,6);
 });
-test('Writing feedback shows total and per-idea points, escapes answer content and leaves cloze feedback intact',()=>{
+test('Writing feedback shows total and per-idea points, escapes answer content and reports the original answer',()=>{
  const ctx={E:s=>String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;')};vm.createContext(ctx);vm.runInContext(fs.readFileSync('public/ot/essay-student.js','utf8'),ctx);ctx.e={...essay,ideas:['<script>secret</script>',...essay.ideas.slice(1)]};ctx.d={result:{detail:{grading:grade(essay,{text:'lưu file máy tính internet dữ liệu'}),keyword_matches:[true,true,true,true,false].map(matched=>({matched}))}}};
- vm.runInContext("essayMethod='writing'",ctx);const html=vm.runInContext('essayFeedback(d,e)',ctx);assert(html.includes('/ 10'));assert(html.includes('Điểm: 8'));assert(html.includes('Chưa khớp · 0 điểm'));assert(!html.includes('<script>'));assert(html.includes('&lt;script&gt;'));
- vm.runInContext("essayMethod='cloze';d.result.score=1;d.result.total=2",ctx);assert(vm.runInContext('essayFeedback(d,e)',ctx).includes('Đúng 1/2 ô'));
+ const html=vm.runInContext('essayFeedback(d,e)',ctx);assert(html.includes('/ 10'));assert(html.includes('Điểm: 8'));assert(html.includes('Chưa khớp · 0 điểm'));assert(!html.includes('<script>'));assert(html.includes('&lt;script&gt;'));
+ assert(html.includes('Đạt · 2 điểm'));
 });
